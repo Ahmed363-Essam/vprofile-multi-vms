@@ -11,6 +11,6 @@ spec:
     app: rmq01
   ports:
   - name: amqp
-    port: 5672
+    port: 15672
     targetPort: rmq01-port
     protocol: TCP
