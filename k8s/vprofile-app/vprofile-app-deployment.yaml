@@ -1,0 +1,69 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vproapp
+  namespace: default
+  labels:
+    app: vproapp
+spec:
+  selector:
+    matchLabels:
+      app: vproapp
+  replicas: 2
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: vproapp
+    spec:
+      # No env needed: DB / memcached / RabbitMQ hosts and passwords are baked
+      # into the WAR (application.properties) as vprodb, vprocache01, vpromq01.
+      # Those names resolve via vprofile-app-backend-aliases.yaml.
+      #
+      # This image runs as root and its Tomcat dirs are owned by root, so no
+      # runAsUser here (forcing uid 1001 makes webapps/ and conf/ read-only).
+      # After rebuilding from docker/app/Dockerfile (USER tomcat, uid 1001),
+      # add back: runAsNonRoot: true, runAsUser: 1001, runAsGroup: 1001
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault      # block dangerous/rare syscalls
+      containers:
+        - name: vproapp
+          image: 3booda24/vprofileapp
+          ports:
+            - containerPort: 8080
+              name: vproapp-port
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m             # small request: minikube has only 2 CPUs
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi         # JVM + Tomcat need well over 100Mi
+          # holds off liveness/readiness until Tomcat has deployed the WAR
+          startupProbe:
+            tcpSocket:
+              port: vproapp-port
+            periodSeconds: 10
+            failureThreshold: 30    # up to 5 minutes to start
+          livenessProbe:
+            tcpSocket:
+              port: vproapp-port
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /login
+              port: vproapp-port
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3

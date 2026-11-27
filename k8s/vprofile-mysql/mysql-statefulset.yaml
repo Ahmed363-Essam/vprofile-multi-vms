@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: vprodb
+  labels:
+    app: vprodb
+    tier: database
+spec:
+  serviceName: db01          # must match the headless Service name
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vprodb
+  template:
+    metadata:
+      labels:
+        app: vprodb
+        tier: database
+    spec:
+      securityContext:
+        runAsUser: 999         # built-in "mysql" user of the image (same as USER mysql in the Dockerfile)
+        runAsGroup: 999
+        fsGroup: 999           # makes the data volume writable by mysql
+        runAsNonRoot: true
+      containers:
+        - name: mysql
+          image: mysql:8.0.33  # same version as docker/db/Dockerfile
+          ports:
+            - name: mysql
+              containerPort: 3306
+          env:
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mysql-secret          # step 1
+                  key: MYSQL_ROOT_PASSWORD
+            - name: MYSQL_DATABASE
+              value: accounts                 # db_backup.sql has no CREATE DATABASE / USE, so this is required
+          volumeMounts:
+            - name: mysql-data
+              mountPath: /var/lib/mysql       # database files (persistent)
+            - name: initdb
+              mountPath: /docker-entrypoint-initdb.d   # cdb_bakup.sql from the ConfigMap, run on FIRST start only
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false   # = no-new-privileges in docker-compose
+            capabilities:
+              drop: ["ALL"]                   # = cap_drop: ALL in docker-compose
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          # Gives MySQL up to 5 minutes for the first boot + SQL import before other probes start.
+          startupProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\""]
+            periodSeconds: 10
+            failureThreshold: 30
+          # Only send traffic when MySQL answers queries.
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "mysql -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\" -e 'SELECT 1'"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+          # Restart the container if MySQL hangs.
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\""]
+            periodSeconds: 20
+            timeoutSeconds: 5
+      volumes:
+        - name: initdb
+          configMap:
+            name: mysql-initdb                # step 2
+  # One PVC per pod, created automatically: data-vprodb-0 (replaces mysql-pvc.yaml)
+  volumeClaimTemplates:
+    - metadata:
+        name: mysql-data
+        labels:
+          app: vprodb
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 2Gi

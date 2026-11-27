@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: rmq01
+  labels:
+    app: rmq01
+    tier: queue
+spec:
+  type: ClusterIP
+  selector:
+    app: rmq01
+  ports:
+  - name: amqp
+    port: 5672
+    targetPort: rmq01-port
+    protocol: TCP

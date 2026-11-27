@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: mc01                    # must match memcached.active.host in application.properties
+  namespace: default
+  labels:
+    app: vpromc
+spec:
+  type: ClusterIP
+  selector:
+    app: vpromc                 # matches the Deployment's pod labels
+  ports:
+    - name: memcached
+      protocol: TCP
+      port: 11211               # port the app connects to (mc01:11211)
+      targetPort: vpromc-port   # named containerPort in the Deployment

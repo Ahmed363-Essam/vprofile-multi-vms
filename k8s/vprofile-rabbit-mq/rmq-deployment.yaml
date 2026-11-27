@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rmq01
+  labels:
+    app: rmq01
+    tier: queue
+spec:
+  selector:
+    matchLabels:
+      app: rmq01
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: rmq01
+        tier: queue
+    spec:
+      containers:
+      - name: rmq01
+        image: rabbitmq
+        ports:
+        - name: rmq01-port
+          containerPort: 5672
+        env:
+        - name: RABBITMQ_DEFAULT_USER
+          value: "guest"
+        - name: RABBITMQ_DEFAULT_PASS
+          valueFrom:
+            secretKeyRef:
+              name: rmq-secret
+              key: RABBITMQ_DEFAULT_PASS
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        readinessProbe:
+          exec:
+            command: ["rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+          initialDelaySeconds: 20
+          periodSeconds: 10
+          timeoutSeconds: 10
+        livenessProbe:
+          exec:
+            command: ["rabbitmq-diagnostics", "-q", "ping"]
+          initialDelaySeconds: 60
+          periodSeconds: 30
+          timeoutSeconds: 15
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 999
+          runAsGroup: 999
+          allowPrivilegeEscalation: false
+          seccompProfile:
+            type: RuntimeDefault

@@ -1,0 +1,30 @@
+# DNS aliases for the hostnames baked into the app image's WAR
+# (WEB-INF/classes/application.properties):
+#   jdbc:mysql://vprodb:3306, memcached vprocache01:11211, rabbitmq vpromq01:5672
+# Each one is a CNAME to the real Service, so db01 / mc01 / rmq01 stay untouched.
+apiVersion: v1
+kind: Service
+metadata:
+  name: vprodb
+  namespace: default
+spec:
+  type: ExternalName
+  externalName: db01.default.svc.cluster.local
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vprocache01
+  namespace: default
+spec:
+  type: ExternalName
+  externalName: mc01.default.svc.cluster.local
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vpromq01
+  namespace: default
+spec:
+  type: ExternalName
+  externalName: rmq01.default.svc.cluster.local

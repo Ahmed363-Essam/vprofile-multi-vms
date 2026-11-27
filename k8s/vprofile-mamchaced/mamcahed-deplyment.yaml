@@ -1,0 +1,47 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vpromc
+  namespace: default
+  labels:
+    app: vpromc
+spec:
+  selector:
+    matchLabels:
+      app: vpromc
+  replicas: 1
+  strategy:
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 25%
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: vpromc
+    spec:
+      containers:
+      - name: vpromc
+        image: memcached:1.6-alpine      # pin a version, never rely on :latest
+        args: ["-m", "64"]               # 64 MB cache, fits inside the 100Mi limit
+        ports:
+        - containerPort: 11211
+          name: vpromc-port
+        resources:
+          requests:
+            cpu: 100m
+            memory: 100Mi
+          limits:
+            cpu: 100m
+            memory: 100Mi
+        readinessProbe:                  # Service sends traffic only when the port is open
+          tcpSocket:
+            port: vpromc-port
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        livenessProbe:                   # restart the container if memcached hangs
+          tcpSocket:
+            port: vpromc-port
+          initialDelaySeconds: 15
+          periodSeconds: 20
+      restartPolicy: Always

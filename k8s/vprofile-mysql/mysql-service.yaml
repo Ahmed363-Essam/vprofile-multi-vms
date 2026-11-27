@@ -1,0 +1,18 @@
+# Headless Service for MySQL.
+# The name "db01" is the DNS hostname the app uses:
+#   jdbc:mysql://db01:3306/accounts   (src/main/resources/application.properties)
+apiVersion: v1
+kind: Service
+metadata:
+  name: db01
+  labels:
+    app: vprodb
+    tier: database
+spec:
+  clusterIP: None          # headless: DNS points straight at the pod (required by the StatefulSet)
+  selector:
+    app: vprodb            # sends traffic to pods with this label
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: mysql
