@@ -1,5 +1,7 @@
 # vprofile services setup
 
+> **Running on AWS with Terraform?** See [README-AWS.md](README-AWS.md) for the full AWS setup (5 EC2 instances, nginx → Tomcat, Route 53), every service installation on RHEL 10 / Ubuntu, and a log of every issue hit with how it was debugged and fixed.
+
 Setup order: MySQL → Memcached → RabbitMQ → Tomcat → Nginx.
 
 # MySQL setup (db01, Ubuntu)
