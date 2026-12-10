@@ -1,0 +1,20 @@
+# dev (minikube) values for helm/vproapp
+replicaCount: 2
+
+image:
+  repository: 3booda24/vprofileapp
+  tag: "latest"
+
+service:
+  type: LoadBalancer        # on minikube: "minikube tunnel" or use the NodePort
+
+resources:
+  requests:
+    cpu: 100m               # minikube has only 2 CPUs
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 768Mi
+
+ingress:
+  enabled: false

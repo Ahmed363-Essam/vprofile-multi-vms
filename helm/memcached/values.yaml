@@ -1,0 +1,51 @@
+# Default values for the vprofile Memcached chart.
+# Environment-specific values live in envs/<env>/memcached-values.yaml.
+
+name: vpromc
+replicaCount: 1
+
+image:
+  repository: memcached
+  tag: "1.6-alpine"        # pin a version, never rely on :latest
+  pullPolicy: IfNotPresent
+
+# Cache size in MB (memcached -m). Keep it below the memory limit.
+cacheSizeMB: 64
+
+# Its name must match the memcached host the app uses (mc01:11211).
+service:
+  name: mc01
+  type: ClusterIP
+  port: 11211
+
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 25%
+    maxUnavailable: 25%
+
+podSecurityContext: {}
+securityContext: {}
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 100Mi
+  limits:
+    cpu: 100m
+    memory: 100Mi
+
+readinessProbe:
+  tcpSocket:
+    port: memcached
+  initialDelaySeconds: 5
+  periodSeconds: 10
+livenessProbe:
+  tcpSocket:
+    port: memcached
+  initialDelaySeconds: 15
+  periodSeconds: 20
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

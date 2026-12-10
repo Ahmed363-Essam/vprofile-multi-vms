@@ -1,0 +1,13 @@
+# dev (minikube) values for helm/rabbitmq
+auth:
+  username: guest
+  # Dev only. For other envs use --set auth.password=... or auth.existingSecret.
+  password: guest
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi

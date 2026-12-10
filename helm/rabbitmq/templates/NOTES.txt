@@ -1,0 +1,7 @@
+RabbitMQ is reachable inside the cluster at {{ .Values.service.name }}.{{ .Release.Namespace }}.svc.cluster.local
+  AMQP:       {{ .Values.service.amqpPort }}
+  Management: {{ .Values.service.managementPort }}
+
+Open the web UI:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ .Values.service.name }} 15672:{{ .Values.service.managementPort }}
+  http://localhost:15672  (user: {{ .Values.auth.username }})

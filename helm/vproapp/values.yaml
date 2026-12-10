@@ -1,0 +1,96 @@
+# Default values for the vprofile app chart.
+# Environment-specific values live in envs/<env>/vproapp-values.yaml.
+#
+# No env vars: DB / memcached / RabbitMQ hosts and passwords are baked into the
+# WAR (application.properties) as vprodb, vprocache01, vpromq01.
+# Those names resolve via the backendAliases below.
+
+name: vproapp
+replicaCount: 2
+
+image:
+  repository: 3booda24/vprofileapp
+  tag: "latest"            # TODO: pin a real tag when the image is rebuilt
+  pullPolicy: IfNotPresent
+
+containerPort: 8080
+
+service:
+  name: vproapp-service
+  type: LoadBalancer
+  port: 80
+  # Sticky sessions: Tomcat keeps login sessions in each pod's memory.
+  sessionAffinity: ClientIP
+  sessionAffinityTimeoutSeconds: 10800
+
+# ExternalName Services (DNS CNAMEs): hostname baked into the WAR -> real Service.
+# target is the Service name created by the other charts, in the same namespace.
+backendAliases:
+  - name: vprodb
+    target: db01           # mysql chart
+  - name: vprocache01
+    target: mc01           # memcached chart
+  - name: vpromq01
+    target: rmq01          # rabbitmq chart
+
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 25%
+    maxUnavailable: 25%
+
+# This image runs as root and its Tomcat dirs are root-owned, so no runAsUser.
+# After rebuilding from docker/app/Dockerfile (USER tomcat, uid 1001), add:
+#   runAsNonRoot: true, runAsUser: 1001, runAsGroup: 1001
+podSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
+
+resources:
+  requests:
+    cpu: 100m              # small request: minikube has only 2 CPUs
+    memory: 512Mi
+  limits:
+    cpu: "1"
+    memory: 768Mi          # JVM + Tomcat need well over 100Mi
+
+# Holds off liveness/readiness until Tomcat has deployed the WAR.
+startupProbe:
+  tcpSocket:
+    port: http
+  periodSeconds: 10
+  failureThreshold: 30     # up to 5 minutes to start
+livenessProbe:
+  tcpSocket:
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+readinessProbe:
+  httpGet:
+    path: /login
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+# Optional Ingress (minikube: "minikube addons enable ingress").
+ingress:
+  enabled: false
+  className: nginx
+  annotations: {}
+  hosts:
+    - host: vprofile.local
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
