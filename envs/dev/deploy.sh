@@ -17,3 +17,4 @@ for chart in mysql memcached rabbitmq vproapp; do
 done
 
 helm list -n "$NS"
+
