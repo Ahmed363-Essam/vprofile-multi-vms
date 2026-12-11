@@ -1,6 +1,0 @@
-apiVersion: v2
-name: mysql
-description: MySQL database (StatefulSet + headless Service) for the vprofile app
-type: application
-version: 0.1.0
-appVersion: "8.0.33"

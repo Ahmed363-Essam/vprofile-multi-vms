@@ -1,6 +1,0 @@
-apiVersion: v2
-name: vproapp
-description: vprofile Tomcat web app (Deployment + Service + backend DNS aliases)
-type: application
-version: 0.1.0
-appVersion: "latest"

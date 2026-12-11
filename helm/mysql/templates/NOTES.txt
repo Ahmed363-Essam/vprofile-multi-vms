@@ -1,8 +1,0 @@
-MySQL is reachable inside the cluster at {{ .Values.service.name }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}
-Database: {{ .Values.auth.database }}
-
-Check the seed ran:
-  kubectl -n {{ .Release.Namespace }} logs {{ .Values.name }}-0 | grep db_backup
-
-The PVC mysql-data-{{ .Values.name }}-0 is NOT removed by "helm uninstall".
-Delete it by hand to re-run the seed SQL.
