@@ -6,7 +6,10 @@ image:
   tag: "latest"
 
 service:
-  type: LoadBalancer        # on minikube: "minikube tunnel" or use the NodePort
+  # NodePort, not LoadBalancer: minikube never gives a LoadBalancer an external IP,
+  # so ArgoCD would show the Service (and the app) as Progressing forever.
+  # Open the app at http://$(minikube ip):<nodePort>
+  type: NodePort
 
 resources:
   requests:
