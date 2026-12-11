@@ -1,5 +1,6 @@
 # dev (minikube) values for helm/vproapp
-replicaCount: 2
+replicaCount: 3
+
 
 image:
   repository: 3booda24/vprofileapp
