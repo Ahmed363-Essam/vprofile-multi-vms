@@ -1,40 +1,36 @@
-# Default values for mysql.
-# This is a YAML-formatted file.
-# Declare variables to be passed into your templates.
+# Default values for the vprofile MySQL chart.
+# Environment-specific values live in envs/<env>/mysql-values.yaml.
 
+# StatefulSet name. Pod = <name>-0, PVC = mysql-data-<name>-0.
 name: vprodb
 
-# This will set the replicaset count more information can be found here: https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/
-replicaCount: 1
+# Single MySQL. replicas > 1 would be separate, unreplicated databases
+# (replication needs a lot more setup), so the StatefulSet always uses 1.
 
-# This sets the container image more information can be found here: https://kubernetes.io/docs/concepts/containers/images/
 image:
   repository: mysql
-  # This sets the pull policy for images.
+  tag: "8.0.33"             # same version as docker/db/Dockerfile. Pin, never :latest
   pullPolicy: IfNotPresent
-  # Overrides the image tag whose default is the chart appVersion.
-  tag: "8.0.33"
 
-# This is for the secrets for pulling an image from a private repository more information can be found here: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
 imagePullSecrets: []
-# This is to override the chart name.
 nameOverride: ""
 fullnameOverride: ""
 
+serviceAccount:
+  create: true
+  # MySQL never talks to the Kubernetes API, so don't mount an API token.
+  automount: false
+  annotations: {}
+  name: ""
 
-
-# This is for setting Kubernetes Annotations to a Pod.
-# For more information checkout: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/
 podAnnotations: {}
-# This is for setting Kubernetes Labels to a Pod.
-# For more information checkout: https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
 podLabels: {}
 
 podSecurityContext:
   runAsNonRoot: true
-  runAsUser: 999            # "rabbitmq" user built into the image
+  runAsUser: 999            # "mysql" user built into the image
   runAsGroup: 999
-  fsGroup: 999              # makes mounted volumes writable by rabbitmq
+  fsGroup: 999              # makes the data volume (PVC) writable by mysql
   seccompProfile:
     type: RuntimeDefault
 
@@ -42,35 +38,32 @@ securityContext:
   allowPrivilegeEscalation: false
   capabilities:
     drop: ["ALL"]
-  # RabbitMQ writes to /var/lib/rabbitmq, so the root filesystem stays writable.
+  # MySQL writes to /var/lib/mysql, /var/run/mysqld and /tmp, so the root fs stays writable.
   readOnlyRootFilesystem: false
 
-
-# This is for setting up a service more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/
+# Headless Service (clusterIP: None). Its name is the DNS hostname clients use:
+# the app reaches it as vprodb -> db01 (alias in the vproapp chart). Keep db01.
 service:
-  name:  db01
-  # This sets the service type more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/#publishing-services-service-types
-  type: ClusterIP
-  # mysqlPort: what applications use to send/receive messages.
+  name: db01
   mysqlPort: 3306
-  # portName: the name of the port.
   portName: mysql
-
 
 auth:
   # Root password. Required unless existingSecret is set.
   # Must match jdbc.password baked into the app WAR.
+  # Applied on FIRST boot only (empty PVC). Changing it later does NOT change the
+  # password inside MySQL: run ALTER USER first (see README).
   rootPassword: ""
-  # Use a Secret you created yourself instead (must contain key MYSQL_ROOT_PASSWORD).
+  # A Secret you created yourself, with key MYSQL_ROOT_PASSWORD:
+  #   kubectl create secret generic mysql-auth --from-literal=MYSQL_ROOT_PASSWORD='...'
   existingSecret: ""
   # Name of the Secret this chart creates when existingSecret is empty.
   secretName: mysql-secret
-  # Database created on first start. db_backup.sql has no CREATE DATABASE, so this is required.
+  # Database created on first boot. db_backup.sql has no CREATE DATABASE, so this is required.
   database: accounts
 
-
 # Seed SQL from files/db_backup.sql, mounted at /docker-entrypoint-initdb.d.
-# MySQL runs it only on FIRST start (empty data dir).
+# MySQL runs it only on FIRST boot (empty data dir).
 initdb:
   enabled: true
   configMapName: mysql-initdb
@@ -78,12 +71,7 @@ initdb:
 persistence:
   size: 2Gi
   accessModes: ["ReadWriteOnce"]
-  storageClass: ""         # "" = cluster default (minikube: standard)
-
-
-
-
-
+  storageClass: ""          # "" = cluster default (minikube: standard)
 
 resources:
   requests:
@@ -91,35 +79,26 @@ resources:
     memory: 512Mi
   limits:
     cpu: "1"
-    memory: 1Gi
+    memory: 1Gi             # MySQL 8 needs ~400Mi just to start
 
 # sh -c so $MYSQL_ROOT_PASSWORD is expanded inside the container.
+# MYSQL_PWD passes the password without "-p" (no "password on the command line" warning).
 startupProbe:
   exec:
-    command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\""]
+    command: ["sh", "-c", "MYSQL_PWD=\"$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -uroot"]
   periodSeconds: 10
-  failureThreshold: 30     # up to 5 minutes for first boot + SQL import
+  failureThreshold: 30      # up to 5 minutes for first boot + SQL import
 readinessProbe:
   exec:
-    command: ["sh", "-c", "mysql -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\" -e 'SELECT 1'"]
+    command: ["sh", "-c", "MYSQL_PWD=\"$MYSQL_ROOT_PASSWORD\" mysql -h 127.0.0.1 -uroot -e 'SELECT 1'"]
   periodSeconds: 10
   timeoutSeconds: 5
 livenessProbe:
   exec:
-    command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\""]
+    command: ["sh", "-c", "MYSQL_PWD=\"$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -uroot"]
   periodSeconds: 20
   timeoutSeconds: 5
 
-
-
-
-
-
-
-
-
 nodeSelector: {}
-
 tolerations: []
-
 affinity: {}

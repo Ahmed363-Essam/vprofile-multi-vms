@@ -6,19 +6,30 @@ metadata:
     {{- include "mysql.labels" . | nindent 4 }}
 spec:
   serviceName: {{ .Values.service.name }}   # must match the headless Service
-  replicas: 1
+  replicas: 1                                # single MySQL, see values.yaml
   selector:
     matchLabels:
       {{- include "mysql.selectorLabels" . | nindent 6 }}
   template:
     metadata:
+      # No checksum/secret restart here (unlike rabbitmq): MySQL ignores MYSQL_ROOT_PASSWORD
+      # on an existing data dir, so a restart with a new password breaks the probes.
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       labels:
         {{- include "mysql.labels" . | nindent 8 }}
-      annotations:
-        # restart the pod when the password or seed SQL changes
-        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
-        checksum/initdb: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
     spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "mysql.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
       {{- with .Values.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
@@ -30,6 +41,7 @@ spec:
           ports:
             - name: {{ .Values.service.portName }}
               containerPort: 3306
+              protocol: TCP
           env:
             - name: MYSQL_ROOT_PASSWORD
               valueFrom:

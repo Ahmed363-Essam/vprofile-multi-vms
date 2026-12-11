@@ -1,3 +1,4 @@
+# helm test: log in through the Service (db01) and count the seeded users.
 apiVersion: v1
 kind: Pod
 metadata:
@@ -6,10 +7,25 @@ metadata:
     {{- include "mysql.labels" . | nindent 4 }}
   annotations:
     "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 spec:
-  containers:
-    - name: wget
-      image: busybox
-      command: ['wget']
-      args: ['{{ include "mysql.fullname" . }}:{{ .Values.service.port }}']
   restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+  containers:
+    - name: mysql-client
+      image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+      env:
+        - name: MYSQL_PWD
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "mysql.secretName" . }}
+              key: MYSQL_ROOT_PASSWORD
+      command:
+        - sh
+        - -c
+        - |
+          mysql -h {{ .Values.service.name }} -P {{ .Values.service.mysqlPort }} -uroot -N \
+            -e 'SELECT CONCAT("users in {{ .Values.auth.database }}: ", COUNT(*)) FROM {{ .Values.auth.database }}.user'
