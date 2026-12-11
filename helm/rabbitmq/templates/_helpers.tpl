@@ -60,3 +60,11 @@ Create the name of the service account to use
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{/*
+Secret holding RABBITMQ_DEFAULT_USER / RABBITMQ_DEFAULT_PASS:
+the user's existingSecret if set, otherwise the one this chart creates.
+*/}}
+{{- define "rabbitmq.secretName" -}}
+{{- default .Values.auth.secretName .Values.auth.existingSecret -}}
+{{- end }}
