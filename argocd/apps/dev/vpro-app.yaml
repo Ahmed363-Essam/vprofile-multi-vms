@@ -1,24 +1,30 @@
+# ArgoCD Application: deploys helm/vproapp to namespace "dev" with envs/dev/vproapp-values.yaml.
+# Created by the root app (apps/root-dev.yaml). Sync wave 1: after the backends are Healthy.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: vprofile-dev
+  name: vproapp-dev
   namespace: argocd
   labels:
     env: dev
-    app: vprofile
-    managed-by: terraform
+    app: vproapp
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  # Deleting the Application also deletes what it deployed (except the MySQL PVC,
+  # which a StatefulSet creates and ArgoCD doesn't track).
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: vprofile
 
   source:
-    repoURL: https://github.com/Ahmed363-Essam/vprofile-multi-vms.git"
-    targetRevision: HEAD
-    path: helm
+    repoURL: https://github.com/Ahmed363-Essam/vprofile-multi-vms.git
+    targetRevision: helm-branch       # branch with helm/ and envs/ (main has neither)
+    path: helm/vproapp                     # the chart folder (where Chart.yaml is)
     helm:
+      releaseName: vproapp                 # default would be the Application name (vproapp-dev)
       valueFiles:
-        - ../envs/dev/vprofile-values.yaml
+        - ../../envs/dev/vproapp-values.yaml   # relative to path, must stay inside the repo
 
   destination:
     server: https://kubernetes.default.svc
@@ -26,8 +32,8 @@ spec:
 
   syncPolicy:
     automated:
-      prune: true
-      selfHeal: true
+      prune: true                     # delete resources removed from git
+      selfHeal: true                  # undo manual kubectl changes
       allowEmpty: false
     syncOptions:
       - CreateNamespace=true

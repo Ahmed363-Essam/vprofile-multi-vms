@@ -3,5 +3,4 @@ kind: Namespace
 metadata:
   name: argocd
   labels:
-    managed-by: terraform
     app.kubernetes.io/name: argocd

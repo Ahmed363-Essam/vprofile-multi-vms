@@ -1,21 +1,17 @@
+# OPTIONAL: open the ArgoCD UI at http://argocd.local through the minikube nginx Ingress.
+#   minikube addons enable ingress
+#   echo "$(minikube ip) argocd.local" | sudo tee -a /etc/hosts
+# Requires server.insecure: true (install/values.yaml), because this Ingress talks
+# plain HTTP to argocd-server. The simplest alternative is port-forward (see README).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: argocd-server-ingress
+  name: argocd-server
   namespace: argocd
-  labels:
-    managed-by: terraform
-  annotations:
-    alb.ingress.kubernetes.io/scheme: internet-facing
-    alb.ingress.kubernetes.io/target-type: ip
-    alb.ingress.kubernetes.io/backend-protocol: HTTPS
-    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
-    alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
-    alb.ingress.kubernetes.io/group.name: pharma-argocd
 spec:
-  ingressClassName: alb
+  ingressClassName: nginx
   rules:
-    - host: argocd.pharma.internal
+    - host: argocd.local
       http:
         paths:
           - path: /
@@ -24,4 +20,4 @@ spec:
               service:
                 name: argocd-server
                 port:
-                  number: 443
+                  name: http

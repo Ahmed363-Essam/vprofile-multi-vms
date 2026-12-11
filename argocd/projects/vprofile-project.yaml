@@ -1,17 +1,21 @@
-# -----
+# AppProject: the guard rails for every vprofile Application.
+# Apply it BEFORE the Applications (they reference "project: vprofile").
 apiVersion: argoproj.io/v1alpha1
 kind: AppProject
 metadata:
   name: vprofile
   namespace: argocd
 spec:
-  description: vprofile app microservices project
+  description: vprofile app (mysql, memcached, rabbitmq, vproapp)
 
+  # Only this repo can be deployed. Must match repoURL exactly (no trailing quote!).
   sourceRepos:
-    # Replace '<your-username>' with your GitHub username or org name
-    - "https://github.com/Ahmed363-Essam/vprofile-multi-vms.git"
+    - https://github.com/Ahmed363-Essam/vprofile-multi-vms.git
 
+  # Where apps may deploy. argocd = for the root app, which creates the child Applications.
   destinations:
+    - server: https://kubernetes.default.svc
+      namespace: argocd
     - server: https://kubernetes.default.svc
       namespace: dev
     - server: https://kubernetes.default.svc
@@ -19,10 +23,12 @@ spec:
     - server: https://kubernetes.default.svc
       namespace: prod
 
+  # Cluster-scoped kinds allowed. The charts only need Namespace (CreateNamespace=true).
   clusterResourceWhitelist:
-    - group: "*"
-      kind: "*"
+    - group: ""
+      kind: Namespace
 
+  # Namespaced kinds allowed.
   namespaceResourceWhitelist:
     - group: "*"
       kind: "*"

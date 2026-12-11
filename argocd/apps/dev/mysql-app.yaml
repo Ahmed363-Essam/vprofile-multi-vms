@@ -1,3 +1,5 @@
+# ArgoCD Application: deploys helm/mysql to namespace "dev" with envs/dev/mysql-values.yaml.
+# Created by the root app (apps/root-dev.yaml). Sync wave 0: backends first.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -6,19 +8,23 @@ metadata:
   labels:
     env: dev
     app: mysql
-    managed-by: terraform
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  # Deleting the Application also deletes what it deployed (except the MySQL PVC,
+  # which a StatefulSet creates and ArgoCD doesn't track).
   finalizers:
     - resources-finalizer.argocd.argoproj.io
 spec:
   project: vprofile
 
   source:
-    repoURL: https://github.com/Ahmed363-Essam/vprofile-multi-vms.git"
-    targetRevision: HEAD
-    path: helm
+    repoURL: https://github.com/Ahmed363-Essam/vprofile-multi-vms.git
+    targetRevision: helm-branch       # branch with helm/ and envs/ (main has neither)
+    path: helm/mysql                     # the chart folder (where Chart.yaml is)
     helm:
+      releaseName: mysql                 # default would be the Application name (mysql-dev)
       valueFiles:
-        - ../envs/dev/mysql-values.yaml
+        - ../../envs/dev/mysql-values.yaml   # relative to path, must stay inside the repo
 
   destination:
     server: https://kubernetes.default.svc
@@ -26,8 +32,8 @@ spec:
 
   syncPolicy:
     automated:
-      prune: true
-      selfHeal: true
+      prune: true                     # delete resources removed from git
+      selfHeal: true                  # undo manual kubectl changes
       allowEmpty: false
     syncOptions:
       - CreateNamespace=true
