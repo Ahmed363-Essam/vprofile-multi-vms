@@ -20,4 +20,4 @@ spec:
     - name: {{ .Values.service.portName }}
       protocol: TCP
       port: {{ .Values.service.port }}
-      targetPort: {{ .Values.service.port }}
+      targetPort: http                     # named containerPort (8080)

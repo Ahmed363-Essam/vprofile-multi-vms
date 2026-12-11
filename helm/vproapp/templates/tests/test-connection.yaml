@@ -1,3 +1,5 @@
+# helm test: every backend answers through its alias, and the login page loads.
+# set -e: the first failing command fails the test.
 apiVersion: v1
 kind: Pod
 metadata:
@@ -6,10 +8,21 @@ metadata:
     {{- include "vproapp.labels" . | nindent 4 }}
   annotations:
     "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 spec:
-  containers:
-    - name: wget
-      image: busybox
-      command: ['wget']
-      args: ['{{ include "vproapp.fullname" . }}:{{ .Values.service.port }}']
   restartPolicy: Never
+  automountServiceAccountToken: false
+  containers:
+    - name: test
+      image: busybox:1.36
+      command:
+        - sh
+        - -c
+        - |
+          set -e
+          {{- range .Values.backendAliases }}
+          nc -z -w 5 {{ .name }} {{ .port }}
+          echo "alias {{ .name }}:{{ .port }} -> {{ .target }} OK"
+          {{- end }}
+          wget -q -O /dev/null http://{{ .Values.service.name }}:{{ .Values.service.port }}/login
+          echo "GET http://{{ .Values.service.name }}:{{ .Values.service.port }}/login OK"

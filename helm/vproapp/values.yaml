@@ -1,47 +1,42 @@
-# Default values for vproapp.
-# This is a YAML-formatted file.
-# Declare variables to be passed into your templates.
+# Default values for the vprofile app (Tomcat + WAR) chart.
+# Environment-specific values live in envs/<env>/vproapp-values.yaml.
+#
+# No env vars / Secrets: DB, memcached and RabbitMQ hosts and passwords are baked into
+# the WAR (application.properties) as vprodb, vprocache01, vpromq01.
+# Those names resolve through backendAliases below.
 
-name:  vproapp
-
+name: vproapp
 containerName: vproapp
-
-# This will set the replicaset count more information can be found here: https://kubernetes.io/docs/concepts/workloads/controllers/replicaset/
 replicaCount: 2
 
-# This sets the container image more information can be found here: https://kubernetes.io/docs/concepts/containers/images/
 image:
   repository: 3booda24/vprofileapp
-  # This sets the pull policy for images.
-  pullPolicy: IfNotPresent
-  # Overrides the image tag whose default is the chart appVersion.
+  # TODO: pin a real version tag. With "latest" + IfNotPresent, a node that already
+  # has the image never pulls a newer "latest".
   tag: latest
+  pullPolicy: IfNotPresent
 
-# This is for the secrets for pulling an image from a private repository more information can be found here: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
+# Port Tomcat listens on INSIDE the container (not the Service port).
+containerPort: 8080
+
 imagePullSecrets: []
-# This is to override the chart name.
 nameOverride: ""
 fullnameOverride: ""
 
-# This section builds out the service account more information can be found here: https://kubernetes.io/docs/concepts/security/service-accounts/
 serviceAccount:
-  # Specifies whether a service account should be created.
   create: true
-  # Automatically mount a ServiceAccount's API credentials?
-  automount: true
-  # Annotations to add to the service account.
+  # The app never calls the Kubernetes API, so don't mount an API token.
+  automount: false
   annotations: {}
-  # The name of the service account to use.
-  # If not set and create is true, a name is generated using the fullname template.
   name: ""
 
-# This is for setting Kubernetes Annotations to a Pod.
-# For more information checkout: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/
 podAnnotations: {}
-# This is for setting Kubernetes Labels to a Pod.
-# For more information checkout: https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
 podLabels: {}
 
+# This image runs as root and its Tomcat dirs are root-owned, so no runAsUser here
+# (forcing uid 1001 makes webapps/ and conf/ read-only). After rebuilding from
+# docker/app/Dockerfile (USER tomcat, uid 1001), add:
+#   runAsNonRoot: true, runAsUser: 1001, runAsGroup: 1001
 podSecurityContext:
   seccompProfile:
     type: RuntimeDefault
@@ -51,29 +46,33 @@ securityContext:
   capabilities:
     drop: ["ALL"]
 
-# This is for setting up a service more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/
 service:
   name: vproapp-service
-  # This sets the service type more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/#publishing-services-service-types
+  # minikube: LoadBalancer stays <pending> unless "minikube tunnel" runs; it also
+  # opens a NodePort, so http://$(minikube ip):<nodePort> works.
   type: LoadBalancer
-  portName: vproapp-port
-  # This sets the ports more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/#field-spec-ports
-  port: 80
+  portName: http
+  port: 80                  # Service port (browser) -> targetPort http (containerPort 8080)
+  # Sticky sessions: Tomcat keeps login sessions in each pod's memory.
+  sessionAffinity: ClientIP
+  sessionAffinityTimeoutSeconds: 10800
 
-
-
+# ExternalName Services (DNS CNAMEs): hostname baked into the WAR -> real Service,
+# in the same namespace. Targets are the Service names of the other charts.
+# port is only used by "helm test" to check the backend answers through the alias.
 backendAliases:
   - name: vprodb
-    target: db01           # mysql chart
+    target: db01            # mysql chart
+    port: 3306
   - name: vprocache01
-    target: mc01           # memcached chart
+    target: mc01            # memcached chart
+    port: 11211
   - name: vpromq01
-    target: rmq01   
+    target: rmq01           # rabbitmq chart
+    port: 15672             # port the current WAR uses (see rabbitmq README)
 
-
-# This block is for setting up the ingress for more information can be found here: https://kubernetes.io/docs/concepts/services-networking/ingress/
 ingress:
-  enabled: false
+  enabled: false            # minikube: "minikube addons enable ingress" first
   className: nginx
   annotations: {}
   hosts:
@@ -83,28 +82,37 @@ ingress:
           pathType: Prefix
   tls: []
 
-
+# Off by default. If enabled, scaling DOWN removes pods and logs out their users
+# (sessions live in pod memory), and the HPA needs metrics-server
+# ("minikube addons enable metrics-server").
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 80
+  # targetMemoryUtilizationPercentage: 80
 
 resources:
   requests:
-    cpu: 100m              # small request: minikube has only 2 CPUs
+    cpu: 100m               # small request: minikube has only 2 CPUs
     memory: 512Mi
   limits:
     cpu: "1"
-    memory: 768Mi  
+    memory: 768Mi           # JVM + Tomcat need well over 100Mi
 
-# This is to setup the liveness and readiness probes more information can be found here: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+# Holds liveness/readiness off until Tomcat has deployed the WAR.
 startupProbe:
   tcpSocket:
     port: http
   periodSeconds: 10
-  failureThreshold: 30     # up to 5 minutes to start
+  failureThreshold: 30      # up to 5 minutes to start
 livenessProbe:
   tcpSocket:
     port: http
   periodSeconds: 10
   timeoutSeconds: 5
   failureThreshold: 3
+# /login is a real vprofile page, so "ready" means the app really works.
 readinessProbe:
   httpGet:
     path: /login
@@ -113,13 +121,9 @@ readinessProbe:
   timeoutSeconds: 5
   failureThreshold: 3
 
-
-
-
-
+volumes: []
+volumeMounts: []
 
 nodeSelector: {}
-
 tolerations: []
-
 affinity: {}

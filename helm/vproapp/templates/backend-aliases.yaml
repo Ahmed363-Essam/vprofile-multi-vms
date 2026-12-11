@@ -1,0 +1,19 @@
+{{- /*
+ExternalName Services = DNS CNAMEs. The app WAR has these hostnames baked into
+application.properties (vprodb, vprocache01, vpromq01); each alias points at the
+real Service created by the mysql / memcached / rabbitmq charts.
+$ = the root context: inside "range", "." is the current list item.
+*/ -}}
+{{- range .Values.backendAliases }}
+---
+# DNS alias: {{ .name }} -> {{ .target }} (hostname baked into the app WAR)
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .name }}
+  labels:
+    {{- include "vproapp.labels" $ | nindent 4 }}
+spec:
+  type: ExternalName
+  externalName: {{ printf "%s.%s.svc.cluster.local" .target $.Release.Namespace }}
+{{- end }}
