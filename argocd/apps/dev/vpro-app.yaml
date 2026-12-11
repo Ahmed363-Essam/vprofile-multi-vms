@@ -1,0 +1,43 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: vprofile-dev
+  namespace: argocd
+  labels:
+    env: dev
+    app: vprofile
+    managed-by: terraform
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: vprofile
+
+  source:
+    repoURL: https://github.com/Ahmed363-Essam/vprofile-multi-vms.git"
+    targetRevision: HEAD
+    path: helm
+    helm:
+      valueFiles:
+        - ../envs/dev/vprofile-values.yaml
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: dev
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+      allowEmpty: false
+    syncOptions:
+      - CreateNamespace=true
+      - PrunePropagationPolicy=foreground
+      - PruneLast=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+
+  revisionHistoryLimit: 10
