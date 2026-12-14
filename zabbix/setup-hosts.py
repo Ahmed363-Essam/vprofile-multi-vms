@@ -11,8 +11,10 @@ Connects the vprofile services to Zabbix. Safe to run again at any time.
        vprocache01  Memcached by Zabbix agent 2  (via zabbix-agent2)
        vpromq01     RabbitMQ node by HTTP        (management API :15672)
        vproapp      Apache Tomcat by JMX         (via zabbix-java-gateway, :12345)
-       vproweb      Nginx by HTTP                (stub_status on :8081)
+       vproweb      Nginx by HTTP                (stub_status on :f)
 
+
+       
 Run from the repo root after `docker compose up -d`:
     ./zabbix/setup-hosts.py
 """
