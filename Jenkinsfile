@@ -1,122 +1,102 @@
 pipeline {
-    
-	agent any
-	
-	tools {
-	jdk "JDK17"	
-        maven "MAVEN3.9"
-    }
-	
+    agent any
+
     environment {
-        NEXUS_VERSION = "nexus3"
-        NEXUS_PROTOCOL = "http"
-        NEXUS_URL = "172.31.40.209:8081"
-        NEXUS_REPOSITORY = "vprofile-release"
-	NEXUS_REPO_ID    = "vprofile-release"
-        NEXUS_CREDENTIAL_ID = "nexuslogin"
-        ARTVERSION = "${env.BUILD_ID}"
+        APP_NAME = 'my-app'
+        APP_ENV  = 'production'
     }
-	
-    stages{
-        
-        stage('BUILD'){
+
+
+    // define tools to be used in the pipeline
+    tools {
+        maven 'maven-3.9.9'
+    }
+    // Define the stages of the pipeline
+    stages {
+
+
+        stage('Checkout') {
             steps {
-                sh 'mvn clean install -DskipTests'
+                git branch: 'jenkins',
+                    url: 'https://github.com/Ahmed363-Essam/vprofile-multi-vms.git'
             }
+        }
+
+
+        stage('Build') {
+            steps {
+                echo "Building ${APP_NAME}..."
+                sh 'mvn clean install -DskipTests'
+                
+            }
+
             post {
                 success {
-                    echo 'Now Archiving...'
-                    archiveArtifacts artifacts: '**/target/*.war'
+                    echo 'Build stage completed successfully!'
+                }
+                failure {
+                    echo 'Build stage failed. Check the console logs.'
                 }
             }
         }
 
-	stage('UNIT TEST'){
+        stage('Test') {
             steps {
+                echo "Running tests for ${APP_NAME}..."
                 sh 'mvn test'
             }
-        }
 
-	stage('INTEGRATION TEST'){
-            steps {
-                sh 'mvn verify -DskipUnitTests'
-            }
-        }
-		
-        stage ('CODE ANALYSIS WITH CHECKSTYLE'){
-            steps {
-                sh 'mvn checkstyle:checkstyle'
-            }
             post {
                 success {
-                    echo 'Generated Analysis Result'
+                    echo 'Test stage completed successfully!'
+                }
+                failure {
+                    echo 'Test stage failed. Check the console logs.'
                 }
             }
         }
 
-        stage('CODE ANALYSIS with SONARQUBE') {
-          
-		  environment {
-             scannerHome = tool 'sonarscanner4'
-          }
-
-          steps {
-            withSonarQubeEnv('sonar-pro') {
-               sh '''${scannerHome}/bin/sonar-scanner -Dsonar.projectKey=vprofile \
-                   -Dsonar.projectName=vprofile-repo \
-                   -Dsonar.projectVersion=1.0 \
-                   -Dsonar.sources=src/ \
-                   -Dsonar.java.binaries=target/test-classes/com/visualpathit/account/controllerTest/ \
-                   -Dsonar.junit.reportsPath=target/surefire-reports/ \
-                   -Dsonar.jacoco.reportsPath=target/jacoco.exec \
-                   -Dsonar.java.checkstyle.reportPaths=target/checkstyle-result.xml'''
+        stage('Integration Test') {
+            steps {
+                 sh 'mvn verify -DskipUnitTests'
             }
 
-            timeout(time: 10, unit: 'MINUTES') {
-               waitForQualityGate abortPipeline: true
+            post {
+                success {
+                    echo 'Integration Test stage completed successfully!'
+                }
+                failure {
+                    echo 'Integration Test stage failed. Check the console logs.'
+                }
             }
-          }
         }
 
-        stage("Publish to Nexus Repository Manager") {
-            steps {
-                script {
-                    pom = readMavenPom file: "pom.xml";
-                    filesByGlob = findFiles(glob: "target/*.${pom.packaging}");
-                    echo "${filesByGlob[0].name} ${filesByGlob[0].path} ${filesByGlob[0].directory} ${filesByGlob[0].length} ${filesByGlob[0].lastModified}"
-                    artifactPath = filesByGlob[0].path;
-                    artifactExists = fileExists artifactPath;
-                    if(artifactExists) {
-                        echo "*** File: ${artifactPath}, group: ${pom.groupId}, packaging: ${pom.packaging}, version ${pom.version} ARTVERSION";
-                        nexusArtifactUploader(
-                            nexusVersion: NEXUS_VERSION,
-                            protocol: NEXUS_PROTOCOL,
-                            nexusUrl: NEXUS_URL,
-                            groupId: pom.groupId,
-                            version: ARTVERSION,
-                            repository: NEXUS_REPOSITORY,
-                            credentialsId: NEXUS_CREDENTIAL_ID,
-                            artifacts: [
-                                [artifactId: pom.artifactId,
-                                classifier: '',
-                                file: artifactPath,
-                                type: pom.packaging],
-                                [artifactId: pom.artifactId,
-                                classifier: '',
-                                file: "pom.xml",
-                                type: "pom"]
-                            ]
-                        );
-                    } 
-		    else {
-                        error "*** File: ${artifactPath}, could not be found";
+
+        stage ('CODE ANALYSIS WITH CHECKSTYLE'){
+                steps {
+                    sh 'mvn checkstyle:checkstyle'
+                }
+                post {
+                    success {
+                        echo 'Generated Analysis Result'
+                    }
+                    failure {
+                        echo 'Analysis failed. Check the console logs.'
                     }
                 }
             }
-        }
+
+
 
 
     }
 
-
+    post {
+        success {
+            echo 'Pipeline completed successfully!'
+        }
+        failure {
+            echo 'Pipeline failed. Check the console logs.'
+        }
+    }
 }
