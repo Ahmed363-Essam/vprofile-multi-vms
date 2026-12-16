@@ -119,6 +119,11 @@ pipeline {
                         docker --version
                         # docker-jenkins is a "Secret text" credential: the token is in $DOCKERHUB_CREDENTIALS
                         echo "$DOCKERHUB_CREDENTIALS" | docker login -u "ahmedessam404" --password-stdin
+
+
+                        docker build -t ahmedessam404/vprofileapp:$BUILD_NUMBER -f docker/app/Dockerfile docker/app
+                        docker push ahmedessam404/vprofileapp:$BUILD_NUMBER
+                        docker logout
              
                         '''
                     }
