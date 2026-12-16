@@ -112,20 +112,53 @@ pipeline {
         //     }
         // }
 
-            stage('Docker Build & Push') {
+            // Packages the WAR from the Build stage (target/vprofile-v2.war) into Tomcat.
+            // Context is the repo root "." (see .dockerignore), not docker/app.
+            stage('Docker Build') {
                 steps {
                     withEnv(["PATH+DOCKER=${tool 'docker'}"]) {
                         sh '''
                         docker --version
+                        test -f target/vprofile-v2.war
+                        docker build -t ahmedessam404/vprofileapp:$BUILD_NUMBER -f docker/app/Dockerfile .
+                        '''
+                    }
+                }
+            }
+
+            // Quick checks on the image itself (no backends needed).
+            stage('Docker Image Test') {
+                steps {
+                    withEnv(["PATH+DOCKER=${tool 'docker'}"]) {
+                        sh '''
+                        IMAGE=ahmedessam404/vprofileapp:$BUILD_NUMBER
+                        # runs as the non-root tomcat user
+                        test "$(docker run --rm --entrypoint id $IMAGE -un)" = "tomcat"
+                        # our WAR is deployed as the root app
+                        docker run --rm --entrypoint ls $IMAGE -l /usr/local/tomcat/webapps/ROOT.war
+                        echo "image checks OK"
+                        '''
+                    }
+                }
+            }
+
+            stage('Docker Push') {
+                steps {
+                    withEnv(["PATH+DOCKER=${tool 'docker'}"]) {
+                        sh '''
                         # docker-jenkins is a "Secret text" credential: the token is in $DOCKERHUB_CREDENTIALS
                         echo "$DOCKERHUB_CREDENTIALS" | docker login -u "ahmedessam404" --password-stdin
-
-
-                        docker build -t ahmedessam404/vprofileapp:$BUILD_NUMBER -f docker/app/Dockerfile docker/app
                         docker push ahmedessam404/vprofileapp:$BUILD_NUMBER
                         docker logout
-             
                         '''
+                    }
+                }
+                post {
+                    always {
+                        // free disk on the Jenkins host; the image is safe on Docker Hub
+                        withEnv(["PATH+DOCKER=${tool 'docker'}"]) {
+                            sh 'docker rmi ahmedessam404/vprofileapp:$BUILD_NUMBER || true'
+                        }
                     }
                 }
             }

@@ -112,10 +112,11 @@ livenessProbe:
   periodSeconds: 10
   timeoutSeconds: 5
   failureThreshold: 3
-# /login is a real vprofile page, so "ready" means the app really works.
+# "/" is the login page (GET /login is POST-only in this app version and returns 405),
+# so "ready" means the app really works.
 readinessProbe:
   httpGet:
-    path: /login
+    path: /
     port: http
   periodSeconds: 10
   timeoutSeconds: 5
