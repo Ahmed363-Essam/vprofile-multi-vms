@@ -1,5 +1,5 @@
 # dev (minikube) values for helm/vproapp
-replicaCount: 4
+replicaCount: 2
 
 
 image:
