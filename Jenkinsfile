@@ -117,7 +117,8 @@ pipeline {
                     withEnv(["PATH+DOCKER=${tool 'docker'}"]) {
                         sh '''
                         docker --version
-                        echo "$DOCKERHUB_CREDENTIALS_PSW" | docker login -u "ahmedessam404" --password-stdin
+                        # docker-jenkins is a "Secret text" credential: the token is in $DOCKERHUB_CREDENTIALS
+                        echo "$DOCKERHUB_CREDENTIALS" | docker login -u "ahmedessam404" --password-stdin
              
                         '''
                     }
