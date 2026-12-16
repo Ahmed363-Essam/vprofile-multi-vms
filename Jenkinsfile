@@ -189,7 +189,7 @@ pipeline {
                           $VALUES_FILE
                         grep -nE '^  (repository|tag):' $VALUES_FILE
 
-                        git config user.name  'Ahmed363-Essam"
+                        git config user.name  "Ahmed363-Essam"
                         git config user.email "ae676430@gmail.com"
                         git add $VALUES_FILE
                         git commit -m "dev: vproapp image tag $BUILD_NUMBER [skip ci]"
