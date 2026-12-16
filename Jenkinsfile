@@ -4,6 +4,8 @@ pipeline {
     environment {
         APP_NAME = 'my-app'
         APP_ENV  = 'production'
+        // docker credential 
+        DOCKERHUB_CREDENTIALS = credentials('docker-jenkins')
     }
 
 
@@ -110,7 +112,21 @@ pipeline {
             }
         }
 
+        stage('Docker Build') {
+            steps {
+                script {
+                    docker.login(credentialsId: 'docker-jenkins')
 
+                    // DOCKER VERSION
+                    sh 'docker --version'
+
+                    // PRINT THE CREDENTIALS
+                    echo "Docker Username: ${DOCKERHUB_CREDENTIALS_USR}"
+
+                    // docker.build("ahmedessam404/${APP_NAME}")
+                }
+            }
+        }
 
 
     }
