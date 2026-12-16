@@ -112,21 +112,17 @@ pipeline {
         //     }
         // }
 
-        stage('Docker Build') {
-            steps {
-                script {
-                    docker.login(credentialsId: 'docker-jenkins')
-
-                    // DOCKER VERSION
-                    sh 'docker --version'
-
-                    // PRINT THE CREDENTIALS
-                    echo "Docker Username: ${DOCKERHUB_CREDENTIALS_USR}"
-
-                    // docker.build("ahmedessam404/${APP_NAME}")
+            stage('Docker Build & Push') {
+                steps {
+                    withEnv(["PATH+DOCKER=${tool 'docker'}"]) {
+                        sh '''
+                        docker --version
+                        echo "$DOCKERHUB_CREDENTIALS_PSW" | docker login -u "$DOCKERHUB_CREDENTIALS_USR" --password-stdin
+             
+                        '''
+                    }
                 }
             }
-        }
 
 
     }
