@@ -164,6 +164,43 @@ pipeline {
             }
 
 
+            // GitOps handoff: write the new image tag into the branch ArgoCD watches.
+            // Jenkins never talks to Kubernetes; ArgoCD sees this commit and deploys it.
+            stage('Update GitOps (ArgoCD)') {
+                environment {
+                    GITOPS_BRANCH = 'helm-branch'
+                    VALUES_FILE   = 'envs/dev/vproapp-values.yaml'
+                }
+                steps {
+                    withCredentials([usernamePassword(credentialsId: 'github-creds',
+                                                      usernameVariable: 'GIT_USER',
+                                                      passwordVariable: 'GIT_TOKEN')]) {
+                        sh '''
+                        rm -rf gitops
+                        # token comes from a credential helper, so it is never written into .git/config
+                        git -c credential.helper='!f() { echo username=$GIT_USER; echo password=$GIT_TOKEN; }; f' \
+                            clone --depth 1 --branch $GITOPS_BRANCH \
+                            https://github.com/Ahmed363-Essam/vprofile-multi-vms.git gitops
+                        cd gitops
+
+                        sed -i -E \
+                          -e 's|^(  repository:).*|\\1 ahmedessam404/vprofileapp|' \
+                          -e "s|^(  tag:).*|\\\\1 \\"$BUILD_NUMBER\\"|" \
+                          $VALUES_FILE
+                        grep -nE '^  (repository|tag):' $VALUES_FILE
+
+                        git config user.name  'Ahmed363-Essam"
+                        git config user.email "ae676430@gmail.com"
+                        git add $VALUES_FILE
+                        git commit -m "dev: vproapp image tag $BUILD_NUMBER [skip ci]"
+                        git -c credential.helper='!f() { echo username=$GIT_USER; echo password=$GIT_TOKEN; }; f' \
+                            push origin HEAD:$GITOPS_BRANCH
+                        '''
+                    }
+                }
+            }
+
+
     }
 
     post {
