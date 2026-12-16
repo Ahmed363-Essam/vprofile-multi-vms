@@ -3,8 +3,8 @@ replicaCount: 4
 
 
 image:
-  repository: 3booda24/vprofileapp
-  tag: "latest"
+  repository: ahmedessam404/vprofileapp
+  tag: "30"
 
 service:
   # NodePort, not LoadBalancer: minikube never gives a LoadBalancer an external IP,
