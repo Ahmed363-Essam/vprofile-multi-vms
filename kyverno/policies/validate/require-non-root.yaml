@@ -22,7 +22,7 @@ spec:
       matchExpressions:
         - key: kubernetes.io/metadata.name
           operator: NotIn
-          values: [kube-system, kube-public, kube-node-lease, kyverno, argocd]
+          values: [kube-system, kube-public, kube-node-lease, kyverno, argocd, grade-demo]
   variables:
     - name: allContainers
       expression: "object.spec.containers + object.spec.?initContainers.orValue([]) + object.spec.?ephemeralContainers.orValue([])"

@@ -18,11 +18,11 @@ spec:
         apiVersions: [v1]
         operations: [CREATE, UPDATE]
         resources: [pods]            # autogen also applies it to Deployments, StatefulSets, ...
-    namespaceSelector:               # same exclusion as the webhook, so background scans skip them too
+    namespaceSelector:               # system namespaces + grade-demo (separate course demo, not part of this project)
       matchExpressions:
         - key: kubernetes.io/metadata.name
           operator: NotIn
-          values: [kube-system, kube-public, kube-node-lease, kyverno, argocd]
+          values: [kube-system, kube-public, kube-node-lease, kyverno, argocd, grade-demo]
   variables:
     - name: allContainers
       expression: "object.spec.containers + object.spec.?initContainers.orValue([]) + object.spec.?ephemeralContainers.orValue([])"
