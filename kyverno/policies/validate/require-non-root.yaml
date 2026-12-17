@@ -1,0 +1,39 @@
+# Part 2 - Require containers to run as non-root users.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-non-root
+  annotations:
+    policies.kyverno.io/title: Require non-root containers
+    policies.kyverno.io/category: Pod Security
+    policies.kyverno.io/severity: high
+spec:
+  validationActions: [Audit, Warn]
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kube-public, kube-node-lease, kyverno, argocd]
+  variables:
+    - name: allContainers
+      expression: "object.spec.containers + object.spec.?initContainers.orValue([]) + object.spec.?ephemeralContainers.orValue([])"
+    - name: podNonRoot             # pod-level default; a container-level value overrides it
+      expression: "object.spec.?securityContext.?runAsNonRoot.orValue(false)"
+  validations:
+    - expression: "variables.allContainers.all(c, c.?securityContext.?runAsNonRoot.orValue(variables.podNonRoot) == true)"
+      messageExpression: >-
+        'Containers must run as non-root. Set securityContext.runAsNonRoot=true on the pod or on container(s): '
+        + variables.allContainers.filter(c, c.?securityContext.?runAsNonRoot.orValue(variables.podNonRoot) != true).map(c, c.name).join(', ')
+    - expression: >-
+        object.spec.?securityContext.?runAsUser.orValue(1) != 0 &&
+        variables.allContainers.all(c, c.?securityContext.?runAsUser.orValue(1) != 0)
+      message: "runAsUser: 0 (root) is not allowed. Use a non-zero UID, e.g. runAsUser: 1001."

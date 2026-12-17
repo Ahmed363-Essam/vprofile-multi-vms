@@ -1,0 +1,39 @@
+# Part 2 - Require CPU and memory requests and limits for every container.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-requests-limits
+  annotations:
+    policies.kyverno.io/title: Require CPU/memory requests and limits
+    policies.kyverno.io/category: Best Practices
+    policies.kyverno.io/severity: medium
+spec:
+  validationActions: [Audit, Warn]
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kube-public, kube-node-lease, kyverno, argocd]
+  variables:
+    - name: containers             # ephemeral (debug) containers cannot set resources, so not checked
+      expression: "object.spec.containers + object.spec.?initContainers.orValue([])"
+    - name: missing
+      expression: >-
+        variables.containers.filter(c,
+          !c.?resources.?requests.?cpu.hasValue() || !c.?resources.?requests.?memory.hasValue() ||
+          !c.?resources.?limits.?cpu.hasValue()   || !c.?resources.?limits.?memory.hasValue()
+        ).map(c, c.name)
+  validations:
+    - expression: "size(variables.missing) == 0"
+      messageExpression: >-
+        'Every container needs resources.requests.cpu, requests.memory, limits.cpu and limits.memory. Missing in container(s): '
+        + variables.missing.join(', ')

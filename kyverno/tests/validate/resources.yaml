@@ -1,0 +1,82 @@
+# Test manifests for the Part 2 validate policies (used by kyverno apply / kyverno test).
+# good-pod passes all 5 policies; each bad-* pod breaks exactly one policy.
+apiVersion: v1
+kind: Pod
+metadata: {name: good-pod, namespace: dev}
+spec:
+  securityContext: {runAsNonRoot: true, runAsUser: 1001}
+  containers:
+    - name: app
+      image: ahmedessam404/vprofileapp:33
+      securityContext: {allowPrivilegeEscalation: false}
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits: {cpu: 500m, memory: 256Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: bad-privileged, namespace: dev}
+spec:
+  securityContext: {runAsNonRoot: true, runAsUser: 1001}
+  containers:
+    - name: app
+      image: ahmedessam404/vprofileapp:33
+      securityContext: {privileged: true, allowPrivilegeEscalation: true}
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits: {cpu: 500m, memory: 256Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: bad-root, namespace: dev}
+spec:
+  securityContext: {runAsUser: 0}
+  containers:
+    - name: app
+      image: ahmedessam404/vprofileapp:33
+      securityContext: {allowPrivilegeEscalation: false}
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits: {cpu: 500m, memory: 256Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: bad-no-resources, namespace: dev}
+spec:
+  securityContext: {runAsNonRoot: true, runAsUser: 1001}
+  containers:
+    - name: app
+      image: ahmedessam404/vprofileapp:33
+      securityContext: {allowPrivilegeEscalation: false}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: bad-image, namespace: dev}
+spec:
+  securityContext: {runAsNonRoot: true, runAsUser: 1001}
+  containers:
+    - name: app
+      image: nginx:latest
+      securityContext: {allowPrivilegeEscalation: false}
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits: {cpu: 500m, memory: 256Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: bad-host, namespace: dev}
+spec:
+  hostNetwork: true
+  hostPID: true
+  securityContext: {runAsNonRoot: true, runAsUser: 1001}
+  containers:
+    - name: app
+      image: ahmedessam404/vprofileapp:33
+      securityContext: {allowPrivilegeEscalation: false}
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits: {cpu: 500m, memory: 256Mi}
+      volumeMounts: [{name: node-root, mountPath: /host}]
+  volumes:
+    - name: node-root
+      hostPath: {path: /}

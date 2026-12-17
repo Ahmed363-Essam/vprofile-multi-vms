@@ -1,0 +1,51 @@
+# Part 2 - Allow images only from trusted registries, and disallow the latest tag.
+# Trusted = our own Docker Hub repo (ahmedessam404/*) + Docker official images we use.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: restrict-image-registries
+  annotations:
+    policies.kyverno.io/title: Trusted registries only, no latest tag
+    policies.kyverno.io/category: Supply Chain
+    policies.kyverno.io/severity: high
+spec:
+  validationActions: [Audit, Warn]
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kube-public, kube-node-lease, kyverno, argocd]
+  variables:
+    - name: allContainers
+      expression: "object.spec.containers + object.spec.?initContainers.orValue([]) + object.spec.?ephemeralContainers.orValue([])"
+    # Allowed image names (optional docker.io/ prefix, optional tag, optional digest):
+    #   ahmedessam404/<anything>          our app images
+    #   mysql, rabbitmq, memcached, busybox  Docker official images (also as library/<name>)
+    - name: trustedImageRegex
+      expression: "'^(docker\\\\.io/)?(ahmedessam404/[a-z0-9._-]+|(library/)?(mysql|rabbitmq|memcached|busybox))(:[A-Za-z0-9._-]+)?(@sha256:[a-f0-9]{64})?$'"
+    - name: untrusted
+      expression: "variables.allContainers.filter(c, !c.image.matches(variables.trustedImageRegex)).map(c, c.image)"
+    # no tag at all (= latest), or an explicit :latest tag; a digest (@sha256:...) is always fine
+    - name: badTag
+      expression: >-
+        variables.allContainers.filter(c, !c.image.contains('@') &&
+          (!c.image.substring(c.image.lastIndexOf('/') + 1).contains(':') || c.image.endsWith(':latest'))
+        ).map(c, c.image)
+  validations:
+    - expression: "size(variables.untrusted) == 0"
+      messageExpression: >-
+        'Image(s) from an untrusted registry: ' + variables.untrusted.join(', ')
+        + '. Allowed: docker.io/ahmedessam404/* and the official mysql, rabbitmq, memcached, busybox images.'
+    - expression: "size(variables.badTag) == 0"
+      messageExpression: >-
+        'The latest tag (or no tag) is not allowed, it is not reproducible: ' + variables.badTag.join(', ')
+        + '. Use a fixed version, e.g. mysql:8.0.33.'

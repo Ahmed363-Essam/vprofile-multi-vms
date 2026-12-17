@@ -1,0 +1,36 @@
+# Part 2 - Disallow host namespaces and host access (hostNetwork, hostPID, hostIPC, hostPath).
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: disallow-host-namespaces
+  annotations:
+    policies.kyverno.io/title: Disallow host namespaces and hostPath
+    policies.kyverno.io/category: Pod Security
+    policies.kyverno.io/severity: high
+spec:
+  validationActions: [Audit, Warn]
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kube-public, kube-node-lease, kyverno, argocd]
+  validations:
+    - expression: "!object.spec.?hostNetwork.orValue(false)"
+      message: "hostNetwork: true is not allowed: the pod would share the node's network. Remove it."
+    - expression: "!object.spec.?hostPID.orValue(false)"
+      message: "hostPID: true is not allowed: the pod could see and signal every process on the node. Remove it."
+    - expression: "!object.spec.?hostIPC.orValue(false)"
+      message: "hostIPC: true is not allowed: the pod would share the node's IPC namespace. Remove it."
+    - expression: "object.spec.?volumes.orValue([]).all(v, !has(v.hostPath))"
+      messageExpression: >-
+        'hostPath volumes are not allowed: they expose the node filesystem. Use emptyDir or a PersistentVolumeClaim instead of volume(s): '
+        + object.spec.volumes.filter(v, has(v.hostPath)).map(v, v.name).join(', ')

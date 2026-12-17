@@ -1,0 +1,37 @@
+# Part 2 - Disallow privileged containers and privilege escalation.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: disallow-privileged
+  annotations:
+    policies.kyverno.io/title: Disallow privileged containers and privilege escalation
+    policies.kyverno.io/category: Pod Security
+    policies.kyverno.io/severity: high
+spec:
+  validationActions: [Audit, Warn]   # report + kubectl warning, don't block yet (Part 5 -> [Deny])
+  evaluation:
+    background:
+      enabled: true                  # also scan resources that already exist
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]            # autogen also applies it to Deployments, StatefulSets, ...
+    namespaceSelector:               # same exclusion as the webhook, so background scans skip them too
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kube-public, kube-node-lease, kyverno, argocd]
+  variables:
+    - name: allContainers
+      expression: "object.spec.containers + object.spec.?initContainers.orValue([]) + object.spec.?ephemeralContainers.orValue([])"
+  validations:
+    - expression: "variables.allContainers.all(c, !c.?securityContext.?privileged.orValue(false))"
+      messageExpression: >-
+        'Privileged containers are not allowed: they get full access to the node. Remove securityContext.privileged=true from container(s): '
+        + variables.allContainers.filter(c, c.?securityContext.?privileged.orValue(false)).map(c, c.name).join(', ')
+    - expression: "variables.allContainers.all(c, c.?securityContext.?allowPrivilegeEscalation.orValue(true) == false)"
+      messageExpression: >-
+        'Privilege escalation must be disabled. Set securityContext.allowPrivilegeEscalation=false in container(s): '
+        + variables.allContainers.filter(c, c.?securityContext.?allowPrivilegeEscalation.orValue(true) != false).map(c, c.name).join(', ')
