@@ -1,0 +1,30 @@
+# Part 7 - Git is the single source of truth for policies.
+# ArgoCD syncs kyverno/{policies,exceptions} + the generate RBAC from the MAIN branch only,
+# so a policy reaches the cluster only after its pull request was reviewed, passed
+# validate-policies.sh (GitHub Actions) and was merged. selfHeal reverts manual kubectl edits.
+#
+# Apply once (after kyverno/ is merged to main):
+#   kubectl apply -f kyverno/argocd/kyverno-policies-app.yaml
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kyverno-policies
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/Ahmed363-Essam/vprofile-multi-vms.git
+    targetRevision: main
+    path: kyverno
+    directory:
+      recurse: true
+      # only what belongs in the cluster - not tests, samples or Helm values
+      include: "{policies/validate/*.yaml,policies/audit/*.yaml,policies/mutate/*.yaml,policies/generate/*.yaml,exceptions/*.yaml,install/kyverno-generate-rbac.yaml}"
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: true        # a policy deleted in Git is deleted in the cluster
+      selfHeal: true     # a policy edited with kubectl is reverted to Git
+    syncOptions:
+      - ServerSideApply=true

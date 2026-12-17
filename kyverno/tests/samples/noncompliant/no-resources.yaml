@@ -1,0 +1,12 @@
+# Non-compliant: no resources
+# expect: Every container needs resources
+apiVersion: v1
+kind: Pod
+metadata: {name: no-resources, namespace: vprofileapp}
+spec:
+  securityContext: {runAsNonRoot: true, runAsUser: 1001}
+  containers:
+    - name: app
+      image: ahmedessam404/vprofileapp:33
+      securityContext: {allowPrivilegeEscalation: false}
+

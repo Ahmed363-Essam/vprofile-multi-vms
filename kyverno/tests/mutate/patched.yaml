@@ -1,0 +1,32 @@
+# Expected result after ALL Part 3 mutate policies ran on resources.yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bare-pod
+  namespace: dev
+  labels: {team: unassigned, environment: dev}
+spec:
+  securityContext: {runAsNonRoot: true, runAsUser: 1001}
+  containers:
+    - name: app
+      image: ahmedessam404/vprofileapp:33
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true}
+      resources:
+        requests: {cpu: 50m, memory: 64Mi}
+        limits: {cpu: 500m, memory: 256Mi}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: partial-pod
+  namespace: dev
+  labels: {team: payments, environment: dev}
+spec:
+  securityContext: {runAsNonRoot: true, runAsUser: 999}
+  containers:
+    - name: db
+      image: mysql:8.0.33
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: false}
+      resources:
+        requests: {cpu: 50m, memory: 1Gi}
+        limits: {cpu: 500m, memory: 1Gi}

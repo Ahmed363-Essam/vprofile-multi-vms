@@ -1,0 +1,22 @@
+# Test manifests for the Part 3 mutate policies.
+# bare-pod: no securityContext, no resources, no labels -> everything gets injected.
+apiVersion: v1
+kind: Pod
+metadata: {name: bare-pod, namespace: dev}
+spec:
+  containers:
+    - name: app
+      image: ahmedessam404/vprofileapp:33
+---
+# partial-pod: some values already set -> they must be kept, only the gaps filled.
+apiVersion: v1
+kind: Pod
+metadata: {name: partial-pod, namespace: dev, labels: {team: payments}}
+spec:
+  securityContext: {runAsUser: 999}
+  containers:
+    - name: db
+      image: mysql:8.0.33
+      securityContext: {readOnlyRootFilesystem: false}
+      resources:
+        requests: {memory: 1Gi}

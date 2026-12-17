@@ -1,0 +1,80 @@
+Acceptance run: 2026-12-17T21:35:40Z   cluster: minikube
+
+== 1. Admission enforcement (kubectl apply into vprofileapp must be denied)
+  PASS privileged denied: Policy disallow-privileged failed: Privileged containers are not allowed: they get full access to the node. Remove secur
+  PASS privilege-escalation denied: Policy disallow-privileged failed: Privilege escalation must be disabled. Set securityContext.allowPrivilegeEscalation=f
+  PASS root denied: Policy require-non-root failed: runAsUser: 0 (root) is not allowed. Use a non-zero UID, e.g. runAsUser: 1001.
+  PASS root-uid denied: Policy require-non-root failed: runAsUser: 0 (root) is not allowed. Use a non-zero UID, e.g. runAsUser: 1001.
+  PASS untrusted-registry denied: Policy restrict-image-registries failed: Image(s) from an untrusted registry: quay.io/someone/app:1.0. Allowed: docker.i
+  PASS latest-tag denied: Policy restrict-image-registries failed: The latest tag (or no tag) is not allowed, it is not reproducible: mysql:latest
+  PASS host-namespaces denied: Policy disallow-host-namespaces failed: hostNetwork: true is not allowed: the pod would share the node's network. Remove
+  PASS host-pid denied: Policy disallow-host-namespaces failed: hostPID: true is not allowed: the pod could see and signal every process on the 
+  PASS hostpath denied: Policy disallow-host-namespaces failed: hostPath volumes are not allowed: they expose the node filesystem. Use emptyDir 
+  NOTE no-resources.yaml is not expected to be denied: the add-default-resources
+       mutation (criterion 2) fills in requests/limits before validation runs.
+
+== 2. Automatic mutation (Pod without securityContext / resources / labels)
+  PASS runAsNonRoot: true injected
+  PASS runAsUser: 1001 injected
+  PASS allowPrivilegeEscalation: false injected
+  PASS readOnlyRootFilesystem: true injected
+  PASS requests + limits injected
+  PASS team / environment labels injected
+  kubectl get pod acc-bare -n vprofileapp -o yaml (excerpt):
+    labels: {"environment":"prod","run":"acc-bare","team":"vprofile"}
+    podSecurityContext: {"runAsNonRoot":true,"runAsUser":1001}
+    container securityContext: {"allowPrivilegeEscalation":false,"readOnlyRootFilesystem":true}
+    resources: {"limits":{"cpu":"500m","memory":"256Mi"},"requests":{"cpu":"50m","memory":"64Mi"}}
+
+== 3. Automatic generation (new namespace acceptance-1797543340)
+  PASS networkpolicy/default-deny-all created
+  PASS networkpolicy/allow-dns created
+  PASS resourcequota/default-quota created
+  PASS limitrange/default-limits created
+  PASS secret/regcred created
+
+== 4. Compliance visibility
+  PolicyReports in dev          {'pass': 30}
+  PolicyReports in vprofileapp  {'pass': 9, 'fail': 1}
+  PASS Policy Reporter installed: alert-receiver-56b48db64d-bl6xp(Running) policy-reporter-65dcdd6d85-vlh78(Running) policy-reporter-kyverno-plugin-569f59499d-cmgxr(Running) policy-reporter-ui-58fff4488-pwz5r(Running) 
+  PASS Prometheus metrics exposed (40 policy_report_result series)
+  PASS violation notification delivered to the webhook target (1 new alert(s))
+        "message":"Containers should define livenessProbe and readinessProbe so Kubernetes can restart hung containers and only send traffic when ready. Missin
+
+== 5. Policy-as-code (validate-policies.sh --cluster)
+  
+  == 1. Kyverno CLI
+    PASS kyverno v1.20.0
+  
+  == 2. kyverno test (expected results per policy)
+    PASS tests/audit: Test Summary: 3 tests passed and 0 tests failed
+    PASS tests/generate: Test Summary: 4 tests passed and 0 tests failed
+    PASS tests/mutate: Test Summary: 8 tests passed and 0 tests failed
+    PASS tests/validate: Test Summary: 30 tests passed and 0 tests failed
+  
+  == 3. kyverno apply - compliant manifests must pass
+    PASS pods.yaml: pass: 15, fail: 0, warn: 0, error: 0, skip: 0 
+  
+  == 4. kyverno apply - non-compliant manifests must be rejected
+    PASS host-namespaces.yaml rejected -> hostNetwork: true is not allowed
+    PASS hostpath.yaml rejected -> hostPath volumes are not allowed
+    PASS host-pid.yaml rejected -> hostPID: true is not allowed
+    PASS latest-tag.yaml rejected -> The latest tag (or no tag) is not allowed
+    PASS no-resources.yaml rejected -> Every container needs resources
+    PASS privileged.yaml rejected -> Privileged containers are not allowed
+    PASS privilege-escalation.yaml rejected -> Privilege escalation must be disabled
+    PASS root-uid.yaml rejected -> runAsUser: 0 (root) is not allowed
+    PASS root.yaml rejected -> Containers must run as non-root
+    PASS untrusted-registry.yaml rejected -> from an untrusted registry
+  
+  == 5. kubectl apply --dry-run=server (Kyverno accepts the policies)
+    PASS policies/validate
+    PASS policies/audit
+    PASS policies/mutate
+    PASS policies/generate
+    PASS exceptions
+  
+  All checks passed - policies are safe to merge/apply.
+  PASS validate-policies.sh passed
+
+ALL ACCEPTANCE CRITERIA PASSED

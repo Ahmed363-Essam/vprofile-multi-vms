@@ -1,0 +1,14 @@
+# Non-compliant: runs as root
+# expect: Containers must run as non-root
+apiVersion: v1
+kind: Pod
+metadata: {name: root, namespace: vprofileapp}
+spec:
+  securityContext: {runAsUser: 0}
+  containers:
+    - name: app
+      image: ahmedessam404/vprofileapp:33
+      securityContext: {allowPrivilegeEscalation: false}
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits: {cpu: 500m, memory: 256Mi}

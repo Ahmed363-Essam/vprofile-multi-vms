@@ -1,0 +1,23 @@
+# Part 5 - Justified exception (instead of weakening the policy).
+#
+# WHY: Tomcat must write to its own image folders at runtime:
+#   /usr/local/tomcat/webapps (expands ROOT.war), work/, temp/, logs/
+# With a read-only root filesystem the app cannot start.
+# Only the add-readonly-rootfs mutation is skipped; every other policy still applies.
+# Owner: vprofile team | Review: remove when the chart mounts emptyDir volumes for those paths.
+#
+# Exceptions are only honoured in the kyverno namespace (features.policyExceptions.namespace).
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: vproapp-writable-rootfs
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: add-readonly-rootfs
+      kind: MutatingPolicy
+  matchConditions:
+    - name: vproapp-pods-only
+      expression: >-
+        object.kind == 'Pod' &&
+        object.metadata.?labels['app.kubernetes.io/name'].orValue('') == 'vproapp'

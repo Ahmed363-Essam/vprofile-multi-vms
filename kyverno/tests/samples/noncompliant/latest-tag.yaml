@@ -1,0 +1,14 @@
+# Non-compliant: latest tag
+# expect: The latest tag (or no tag) is not allowed
+apiVersion: v1
+kind: Pod
+metadata: {name: latest, namespace: vprofileapp}
+spec:
+  securityContext: {runAsNonRoot: true, runAsUser: 999}
+  containers:
+    - name: app
+      image: mysql:latest
+      securityContext: {allowPrivilegeEscalation: false}
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits: {cpu: 500m, memory: 256Mi}

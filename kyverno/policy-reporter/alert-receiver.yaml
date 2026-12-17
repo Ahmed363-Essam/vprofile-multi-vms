@@ -1,0 +1,40 @@
+# Part 6 - Tiny HTTP receiver used to prove that violations trigger notifications.
+# It answers 200 OK and prints each request body; view with:
+#   kubectl logs -n policy-reporter deploy/alert-receiver -f
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alert-receiver
+  namespace: policy-reporter
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: alert-receiver}}
+  template:
+    metadata: {labels: {app: alert-receiver}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 1001}
+      containers:
+        - name: receiver
+          image: busybox:1.36
+          command: ["sh", "-c"]
+          args:
+            - |
+              while true; do
+                # keep the connection open 1s so nc also reads + prints the request body
+                { printf 'HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n'; sleep 1; } | nc -l -p 8080
+                echo; echo "----- alert received $(date -u +%FT%TZ) -----"
+              done
+          ports: [{containerPort: 8080}]
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true}
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 32Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alert-receiver
+  namespace: policy-reporter
+spec:
+  selector: {app: alert-receiver}
+  ports: [{port: 8080, targetPort: 8080}]

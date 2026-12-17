@@ -1,0 +1,25 @@
+# Part 7 - kyverno test suite for the Audit-mode best-practice policies.
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: audit-policies
+policies:
+  - ../../policies/audit/require-probes.yaml
+resources:
+  - resources.yaml
+results:
+  - policy: require-probes
+    isValidatingPolicy: true
+    kind: Pod
+    result: pass
+    resources: [dev/with-probes]
+  - policy: require-probes
+    isValidatingPolicy: true
+    kind: Pod
+    result: fail
+    resources: [dev/no-probes]
+  - policy: require-probes
+    isValidatingPolicy: true
+    kind: Pod
+    result: skip
+    resources: [dev/one-shot]

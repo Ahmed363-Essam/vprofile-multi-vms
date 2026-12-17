@@ -2,34 +2,62 @@
 
 ## helm list -n kyverno
 NAME   	NAMESPACE	REVISION	UPDATED                                	STATUS  	CHART         	APP VERSION
-kyverno	kyverno  	4       	2026-12-17 21:27:10.800653024 +0200 EET	deployed	kyverno-3.10.0	v1.20.0    
+kyverno	kyverno  	5       	2026-12-17 22:10:10.241689184 +0200 EET	deployed	kyverno-3.10.0	v1.20.0    
 
 ## kubectl get pods -n kyverno
-NAME                                             READY   STATUS      RESTARTS   AGE
-kyverno-admission-controller-5785fcc586-6tg56    1/1     Running     0          29m
-kyverno-admission-controller-5785fcc586-bbtr8    1/1     Running     0          29m
-kyverno-admission-controller-5785fcc586-ns47q    1/1     Running     0          29m
-kyverno-background-controller-6fc954d779-6wbjw   1/1     Running     0          30m
-kyverno-cleanup-controller-7d69b79d54-mk44v      1/1     Running     0          30m
-kyverno-migrate-resources-gzzq2                  0/1     Completed   0          28m
-kyverno-reports-controller-797cd58894-r6h95      1/1     Running     0          30m
+NAME                                            READY   STATUS      RESTARTS        AGE
+kyverno-admission-controller-5b44c87776-wmhrx   1/1     Running     0               85m
+kyverno-admission-controller-5b44c87776-wwmqv   1/1     Running     0               85m
+kyverno-admission-controller-5b44c87776-xsnxc   1/1     Running     1 (5m9s ago)    85m
+kyverno-background-controller-59d97468f-b49ms   1/1     Running     1 (5m11s ago)   85m
+kyverno-cleanup-controller-7d69b79d54-mk44v     1/1     Running     1 (5m11s ago)   129m
+kyverno-migrate-resources-mk9tv                 0/1     Completed   0               84m
+kyverno-reports-controller-7f5dd7fd8d-pfxv7     1/1     Running     1 (5m13s ago)   75m
 
 ## Kyverno webhook configurations
 NAME                                                                                                        WEBHOOKS   AGE
-validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-cel-exception-validating-webhook-cfg    1          48m
-validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-cleanup-validating-webhook-cfg          1          48m
-validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-exception-validating-webhook-cfg        1          48m
-validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-global-context-validating-webhook-cfg   1          48m
-validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-policy-validating-webhook-cfg           1          48m
-validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-resource-validating-webhook-cfg         1          48m
-validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-ttl-validating-webhook-cfg              1          48m
+validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-cel-exception-validating-webhook-cfg    1          147m
+validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-cleanup-validating-webhook-cfg          1          147m
+validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-exception-validating-webhook-cfg        1          147m
+validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-global-context-validating-webhook-cfg   1          147m
+validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-policy-validating-webhook-cfg           1          147m
+validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-resource-validating-webhook-cfg         5          147m
+validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-ttl-validating-webhook-cfg              1          147m
 NAME                                                                                              WEBHOOKS   AGE
-mutatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-policy-mutating-webhook-cfg     1          48m
-mutatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-resource-mutating-webhook-cfg   0          48m
-mutatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-verify-mutating-webhook-cfg     1          48m
+mutatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-policy-mutating-webhook-cfg     1          147m
+mutatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-resource-mutating-webhook-cfg   1          147m
+mutatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-verify-mutating-webhook-cfg     1          147m
 
 ## Webhook namespace exclusion (configmap kyverno)
 {"namespaceSelector":{"matchExpressions":[{"key":"kubernetes.io/metadata.name","operator":"NotIn","values":["kube-system","kyverno","argocd"]},{"key":"kubernetes.io/metadata.name","operator":"NotIn","values":["kyverno"]}],"matchLabels":null}}
+
+## PolicyException settings
+"--enablePolicyException=true"
+"--exceptionNamespace=kyverno"
+
+## Policies
+NAME                                                             AGE   READY
+validatingpolicy.policies.kyverno.io/disallow-host-namespaces    96m   true
+validatingpolicy.policies.kyverno.io/disallow-privileged         96m   true
+validatingpolicy.policies.kyverno.io/require-non-root            96m   true
+validatingpolicy.policies.kyverno.io/require-probes              66m   true
+validatingpolicy.policies.kyverno.io/require-requests-limits     96m   true
+validatingpolicy.policies.kyverno.io/restrict-image-registries   96m   true
+
+NAME                                                       AGE   READY
+mutatingpolicy.policies.kyverno.io/add-default-resources   83m   true
+mutatingpolicy.policies.kyverno.io/add-org-labels          83m   true
+mutatingpolicy.policies.kyverno.io/add-readonly-rootfs     83m   true
+mutatingpolicy.policies.kyverno.io/add-secure-defaults     83m   true
+
+NAME                                                               AGE
+generatingpolicy.policies.kyverno.io/clone-pull-secret             79m
+generatingpolicy.policies.kyverno.io/generate-namespace-baseline   79m
+
+## PolicyExceptions
+NAME                      AGE
+dev-namespace-baseline    78m
+vproapp-writable-rootfs   83m
 
 ## kyverno CLI
 Version: v1.20.0

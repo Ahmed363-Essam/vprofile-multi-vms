@@ -1,0 +1,96 @@
+# Part 7 - kyverno test suite for the Part 2 validate policies.
+# Expected: good-pod passes every policy; each bad-* pod fails exactly its own policy.
+# Run: kyverno test kyverno/tests/validate
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: validate-policies
+policies:
+  - ../../policies/validate/disallow-privileged.yaml
+  - ../../policies/validate/require-non-root.yaml
+  - ../../policies/validate/require-requests-limits.yaml
+  - ../../policies/validate/restrict-image-registries.yaml
+  - ../../policies/validate/disallow-host-namespaces.yaml
+resources:
+  - resources.yaml
+results:
+  - policy: disallow-privileged
+    isValidatingPolicy: true
+    kind: Pod
+    result: fail
+    resources:
+      - dev/bad-privileged
+  - policy: disallow-privileged
+    isValidatingPolicy: true
+    kind: Pod
+    result: pass
+    resources:
+      - dev/good-pod
+      - dev/bad-root
+      - dev/bad-no-resources
+      - dev/bad-image
+      - dev/bad-host
+  - policy: require-non-root
+    isValidatingPolicy: true
+    kind: Pod
+    result: fail
+    resources:
+      - dev/bad-root
+  - policy: require-non-root
+    isValidatingPolicy: true
+    kind: Pod
+    result: pass
+    resources:
+      - dev/good-pod
+      - dev/bad-privileged
+      - dev/bad-no-resources
+      - dev/bad-image
+      - dev/bad-host
+  - policy: require-requests-limits
+    isValidatingPolicy: true
+    kind: Pod
+    result: fail
+    resources:
+      - dev/bad-no-resources
+  - policy: require-requests-limits
+    isValidatingPolicy: true
+    kind: Pod
+    result: pass
+    resources:
+      - dev/good-pod
+      - dev/bad-privileged
+      - dev/bad-root
+      - dev/bad-image
+      - dev/bad-host
+  - policy: restrict-image-registries
+    isValidatingPolicy: true
+    kind: Pod
+    result: fail
+    resources:
+      - dev/bad-image
+  - policy: restrict-image-registries
+    isValidatingPolicy: true
+    kind: Pod
+    result: pass
+    resources:
+      - dev/good-pod
+      - dev/bad-privileged
+      - dev/bad-root
+      - dev/bad-no-resources
+      - dev/bad-host
+  - policy: disallow-host-namespaces
+    isValidatingPolicy: true
+    kind: Pod
+    result: fail
+    resources:
+      - dev/bad-host
+  - policy: disallow-host-namespaces
+    isValidatingPolicy: true
+    kind: Pod
+    result: pass
+    resources:
+      - dev/good-pod
+      - dev/bad-privileged
+      - dev/bad-root
+      - dev/bad-no-resources
+      - dev/bad-image

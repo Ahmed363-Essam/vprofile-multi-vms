@@ -1,0 +1,5 @@
+# Trigger for the Part 4 generate policy: a new application namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: team-a

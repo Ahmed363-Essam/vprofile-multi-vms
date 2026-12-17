@@ -1,0 +1,21 @@
+# Part 5 - Justified exception (instead of weakening the policies).
+#
+# WHY: "dev" existed before the namespace baseline. Its apps (vproapp, MySQL, RabbitMQ,
+# Memcached) talk to each other and to ArgoCD/Jenkins-driven rollouts without NetworkPolicies;
+# a generated default-deny-all would cut that traffic, and the quota is smaller than what
+# dev already uses. dev is managed by ArgoCD from helm-branch, which we are not changing.
+# Owner: vprofile team | Review: remove once the charts ship their own NetworkPolicies.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: dev-namespace-baseline
+  namespace: kyverno
+spec:
+  policyRefs:
+    - name: generate-namespace-baseline
+      kind: GeneratingPolicy
+    - name: clone-pull-secret
+      kind: GeneratingPolicy
+  matchConditions:
+    - name: dev-namespace-only
+      expression: "object.kind == 'Namespace' && object.metadata.name == 'dev'"

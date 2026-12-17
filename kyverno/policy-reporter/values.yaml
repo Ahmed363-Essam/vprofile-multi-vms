@@ -1,0 +1,68 @@
+# Part 6 - Policy Reporter (chart policy-reporter/policy-reporter 3.11.2)
+# Install:
+#   helm repo add policy-reporter https://kyverno.github.io/policy-reporter
+#   helm upgrade --install policy-reporter policy-reporter/policy-reporter \
+#     -n policy-reporter --create-namespace --version 3.11.2 \
+#     -f kyverno/policy-reporter/values.yaml --wait --timeout 15m
+# UI:   kubectl port-forward -n policy-reporter svc/policy-reporter-ui 8082:8080  -> http://localhost:8082
+
+# minikube has 2 CPUs: keep requests small
+resources:
+  requests: {cpu: 10m, memory: 64Mi}
+  limits: {memory: 256Mi}
+
+# Web dashboard: results per namespace / per policy (pass, fail, warn, error, skip)
+ui:
+  enabled: true
+  resources:
+    requests: {cpu: 10m, memory: 64Mi}
+    limits: {memory: 256Mi}
+
+# Kyverno plugin: shows policy details (description, severity, rules) in the UI
+plugin:
+  kyverno:
+    enabled: true
+    resources:
+      requests: {cpu: 10m, memory: 64Mi}
+      limits: {memory: 256Mi}
+
+# Prometheus metrics on :8080/metrics  (policy_report_summary, policy_report_result, ...)
+# With the Prometheus Operator installed, also set monitoring.enabled=true -> ServiceMonitor.
+metrics:
+  enabled: true
+
+# Real-time notifications, filtered by severity (from the policies.kyverno.io/severity annotation)
+target:
+  slack:
+    # Webhook URL + channel come from Secret "policy-reporter-slack" (keys: webhook, channel).
+    # Create it with your real Slack Incoming Webhook (see kyverno/README.md, Part 6).
+    secretRef: policy-reporter-slack
+    minimumSeverity: high              # only high/critical violations page the channel
+    skipExistingOnStartup: true
+    filter:
+      status:
+        include: [fail, error]
+
+  # Local proof of the notification flow without Slack: an in-cluster receiver that prints
+  # every alert it gets (kyverno/policy-reporter/alert-receiver.yaml).
+  webhook:
+    webhook: "http://alert-receiver.policy-reporter.svc.cluster.local:8080/"
+    minimumSeverity: medium
+    skipExistingOnStartup: true
+    filter:
+      status:
+        include: [fail, error]
+
+  # PagerDuty: Policy Reporter has no native PagerDuty target. Use its Alertmanager target
+  # (target.alertManager.host) and route severity=high/critical to a PagerDuty receiver there.
+
+# Our validate policies check Pods only (no autogen, see kyverno/README.md Part 2), so the
+# results live on the Pods. The chart default (uncontrolledOnly: true) hides reports of Pods
+# owned by a Deployment/ReplicaSet -> the dashboard would show nothing for dev. Show them.
+sourceFilters:
+  - selector:
+      sources: [kyverno, KyvernoValidatingPolicy, KyvernoImageValidatingPolicy]
+    uncontrolledOnly: false
+    disableClusterReports: false
+    kinds:
+      exclude: []

@@ -1,0 +1,47 @@
+# Part 7 - kyverno test suite for the Part 3 mutate policies.
+# bare-pod gets every default injected; partial-pod keeps the values it already set.
+# Run: kyverno test kyverno/tests/mutate
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: mutate-policies
+policies:
+  - ../../policies/mutate/add-secure-defaults.yaml
+  - ../../policies/mutate/add-readonly-rootfs.yaml
+  - ../../policies/mutate/add-default-resources.yaml
+  - ../../policies/mutate/add-org-labels.yaml
+resources:
+  - resources.yaml
+results:
+  - policy: add-secure-defaults
+    isMutatingPolicy: true
+    kind: Pod
+    result: pass
+    patchedResources: patched.yaml
+    resources:
+      - dev/bare-pod
+      - dev/partial-pod
+  - policy: add-readonly-rootfs
+    isMutatingPolicy: true
+    kind: Pod
+    result: pass
+    patchedResources: patched.yaml
+    resources:
+      - dev/bare-pod
+      - dev/partial-pod
+  - policy: add-default-resources
+    isMutatingPolicy: true
+    kind: Pod
+    result: pass
+    patchedResources: patched.yaml
+    resources:
+      - dev/bare-pod
+      - dev/partial-pod
+  - policy: add-org-labels
+    isMutatingPolicy: true
+    kind: Pod
+    result: pass
+    patchedResources: patched.yaml
+    resources:
+      - dev/bare-pod
+      - dev/partial-pod

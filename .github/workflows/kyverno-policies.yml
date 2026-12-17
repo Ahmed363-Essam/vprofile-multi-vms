@@ -1,0 +1,35 @@
+# Part 7 - Every pull request that touches kyverno/** must pass validate-policies.sh.
+# Make it mandatory: GitHub -> Settings -> Branches -> branch protection for "main":
+#   [x] Require a pull request before merging (1 approval)
+#   [x] Require status checks to pass -> "kyverno-policies / validate"
+name: kyverno-policies
+
+on:
+  pull_request:
+    paths: ["kyverno/**", ".github/workflows/kyverno-policies.yml"]
+  push:
+    branches: [main]
+    paths: ["kyverno/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    env:
+      KYVERNO_VERSION: v1.20.0          # keep equal to the cluster (chart 3.10.0)
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Kyverno CLI
+        run: |
+          f="kyverno-cli_${KYVERNO_VERSION}_linux_x86_64.tar.gz"
+          base="https://github.com/kyverno/kyverno/releases/download/${KYVERNO_VERSION}"
+          curl -fsSLO "$base/$f"
+          curl -fsSL "$base/checksums.txt" | grep " $f\$" | sha256sum -c -
+          tar -xzf "$f" kyverno && sudo install -m 0755 kyverno /usr/local/bin/kyverno
+          kyverno version
+
+      - name: Test policies (kyverno test + kyverno apply)
+        run: kyverno/validate-policies.sh

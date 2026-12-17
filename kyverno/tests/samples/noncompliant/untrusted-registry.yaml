@@ -1,0 +1,14 @@
+# Non-compliant: untrusted registry
+# expect: from an untrusted registry
+apiVersion: v1
+kind: Pod
+metadata: {name: untrusted, namespace: vprofileapp}
+spec:
+  securityContext: {runAsNonRoot: true, runAsUser: 1001}
+  containers:
+    - name: app
+      image: quay.io/someone/app:1.0
+      securityContext: {allowPrivilegeEscalation: false}
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits: {cpu: 500m, memory: 256Mi}

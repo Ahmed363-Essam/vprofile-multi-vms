@@ -1,0 +1,14 @@
+# Non-compliant: runAsNonRoot set, but UID 0
+# expect: runAsUser: 0 (root) is not allowed
+apiVersion: v1
+kind: Pod
+metadata: {name: root-uid, namespace: vprofileapp}
+spec:
+  securityContext: {runAsNonRoot: true, runAsUser: 0}
+  containers:
+    - name: app
+      image: ahmedessam404/vprofileapp:33
+      securityContext: {allowPrivilegeEscalation: false}
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits: {cpu: 500m, memory: 256Mi}

@@ -1,0 +1,14 @@
+# Non-compliant: privileged container
+# expect: Privileged containers are not allowed
+apiVersion: v1
+kind: Pod
+metadata: {name: privileged, namespace: vprofileapp}
+spec:
+  securityContext: {runAsNonRoot: true, runAsUser: 1001}
+  containers:
+    - name: app
+      image: ahmedessam404/vprofileapp:33
+      securityContext: {privileged: true, allowPrivilegeEscalation: true}
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits: {cpu: 500m, memory: 256Mi}

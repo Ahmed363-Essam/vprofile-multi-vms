@@ -1,0 +1,19 @@
+# Part 7 - kyverno test suite for the Part 4 namespace baseline.
+# (clone-pull-secret reads a live Secret with resource.Get, so it is tested in the cluster:
+#  see kyverno/acceptance/run-acceptance.sh)
+# Run: kyverno test kyverno/tests/generate
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: generate-policies
+policies:
+  - ../../policies/generate/generate-namespace-baseline.yaml
+resources:
+  - resources.yaml
+results:
+  - policy: generate-namespace-baseline
+    isGeneratingPolicy: true
+    kind: Namespace
+    result: pass
+    resources: [team-a]
+    generatedResource: generated.yaml

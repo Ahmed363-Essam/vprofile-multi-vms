@@ -1,0 +1,50 @@
+# Part 3 - Add default CPU/memory requests and limits to containers that do not define them.
+# Each of the 4 values is filled in separately, so a container that sets only some keeps them.
+# A missing limit falls back to the container's own request (a limit below the request is invalid).
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: add-default-resources
+  annotations:
+    policies.kyverno.io/title: Add default resource requests and limits
+    policies.kyverno.io/category: Best Practices
+    policies.kyverno.io/severity: medium
+spec:
+  evaluation:
+    background:
+      enabled: false         # mutation happens at CREATE only; don't report on old resources
+  autogen:
+    podControllers:
+      controllers: []
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kube-public, kube-node-lease, kyverno, argocd, grade-demo, policy-reporter]
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: >-
+          Object{
+            spec: Object.spec{
+              containers: object.spec.containers.map(c, Object.spec.containers{
+                name: c.name,
+                resources: Object.spec.containers.resources{
+                  requests: {
+                    "cpu":    c.?resources.?requests.?cpu.orValue("50m"),
+                    "memory": c.?resources.?requests.?memory.orValue("64Mi")
+                  },
+                  limits: {
+                    "cpu":    c.?resources.?limits.?cpu.orValue(c.?resources.?requests.?cpu.orValue("500m")),
+                    "memory": c.?resources.?limits.?memory.orValue(c.?resources.?requests.?memory.orValue("256Mi"))
+                  }
+                }
+              })
+            }
+          }

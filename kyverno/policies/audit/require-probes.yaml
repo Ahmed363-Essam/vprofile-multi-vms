@@ -1,0 +1,43 @@
+# Best practice kept in AUDIT mode on purpose (Part 5/6): it never blocks a deploy, but every
+# violation shows up in PolicyReports / Policy Reporter and triggers a (medium) notification.
+# The security guardrails in policies/validate/ are in Enforce (Deny) mode.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-probes
+  annotations:
+    policies.kyverno.io/title: Require liveness and readiness probes
+    policies.kyverno.io/category: Best Practices
+    policies.kyverno.io/severity: medium
+spec:
+  autogen:
+    podControllers:
+      controllers: []
+  validationActions: [Audit]
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kube-public, kube-node-lease, kyverno, argocd, grade-demo, policy-reporter]
+  matchConditions:
+    - name: skip-finished-and-test-pods     # Jobs and run-to-completion pods have no probes
+      expression: "object.spec.?restartPolicy.orValue('Always') == 'Always'"
+  variables:
+    - name: missing
+      expression: >-
+        object.spec.containers.filter(c,
+          !has(c.livenessProbe) || !has(c.readinessProbe)).map(c, c.name)
+  validations:
+    - expression: "size(variables.missing) == 0"
+      messageExpression: >-
+        'Containers should define livenessProbe and readinessProbe so Kubernetes can restart hung
+        containers and only send traffic when ready. Missing in: ' + variables.missing.join(', ')

@@ -1,0 +1,57 @@
+# Part 3 - Add the standard organizational labels "team" and "environment" to new workloads.
+# Values come from the namespace labels if they exist, otherwise:
+#   environment = namespace name, team = "unassigned"
+# A label that is already set on the workload is never overwritten.
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: add-org-labels
+  annotations:
+    policies.kyverno.io/title: Add team and environment labels
+    policies.kyverno.io/category: Governance
+    policies.kyverno.io/severity: low
+spec:
+  evaluation:
+    background:
+      enabled: false         # mutation happens at CREATE only; don't report on old resources
+  autogen:
+    podControllers:
+      controllers: []            # the rules below list the workload kinds explicitly
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [deployments, statefulsets, daemonsets]
+      - apiGroups: [batch]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [jobs, cronjobs]
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kube-public, kube-node-lease, kyverno, argocd, grade-demo, policy-reporter]
+  variables:
+    - name: nsLabels
+      expression: "namespaceObject.?metadata.?labels.orValue({})"
+    - name: team
+      expression: "variables.nsLabels.?team.orValue('unassigned')"
+    - name: environment
+      expression: "variables.nsLabels.?environment.orValue(object.metadata.namespace)"
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: >-
+          Object{
+            metadata: Object.metadata{
+              labels: {
+                "team":        object.metadata.?labels.?team.orValue(variables.team),
+                "environment": object.metadata.?labels.?environment.orValue(variables.environment)
+              }
+            }
+          }

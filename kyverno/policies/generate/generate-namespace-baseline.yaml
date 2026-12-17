@@ -1,0 +1,86 @@
+# Part 4 - Every NEW application namespace automatically gets a security/resource baseline:
+#   1. default-deny-all NetworkPolicy (no ingress, no egress)
+#   2. allow-dns NetworkPolicy (egress to kube-dns only, otherwise nothing could resolve names)
+#   3. ResourceQuota  (caps the total CPU/memory/pods of the namespace)
+#   4. LimitRange     (default + max resources for containers that set none)
+# synchronize: if someone edits/deletes a generated object, Kyverno puts it back.
+# Existing namespaces: dev has a PolicyException (kyverno/exceptions/dev-namespace-baseline.yaml)
+# because a default-deny there would cut the running app.
+apiVersion: policies.kyverno.io/v1
+kind: GeneratingPolicy
+metadata:
+  name: generate-namespace-baseline
+  annotations:
+    policies.kyverno.io/title: Namespace baseline (default-deny, quota, limits)
+    policies.kyverno.io/category: Multi-Tenancy
+    policies.kyverno.io/severity: medium
+spec:
+  evaluation:
+    synchronize:
+      enabled: true
+    generateExisting:
+      enabled: false
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        # CREATE + UPDATE: with synchronize on, matching CREATE only makes Kyverno DELETE the
+        # generated objects on any later namespace change (e.g. adding a label).
+        operations: [CREATE, UPDATE]
+        resources: [namespaces]
+  matchConditions:
+    - name: application-namespaces-only
+      expression: >-
+        !(object.metadata.name in ['kube-system', 'kube-public', 'kube-node-lease', 'kyverno',
+          'argocd', 'grade-demo', 'policy-reporter', 'default'])
+  variables:
+    - name: ns
+      expression: "object.metadata.name"
+    - name: labels
+      expression: "{'app.kubernetes.io/managed-by': 'kyverno', 'policy.vprofile/baseline': 'true'}"
+    - name: defaultDeny
+      expression: >-
+        {
+          "apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy",
+          "metadata": {"name": "default-deny-all", "namespace": variables.ns, "labels": variables.labels},
+          "spec": {"podSelector": {}, "policyTypes": ["Ingress", "Egress"]}
+        }
+    - name: allowDns
+      expression: >-
+        {
+          "apiVersion": "networking.k8s.io/v1", "kind": "NetworkPolicy",
+          "metadata": {"name": "allow-dns", "namespace": variables.ns, "labels": variables.labels},
+          "spec": {
+            "podSelector": {}, "policyTypes": ["Egress"],
+            "egress": [{
+              "to": [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "kube-system"}},
+                      "podSelector": {"matchLabels": {"k8s-app": "kube-dns"}}}],
+              "ports": [{"protocol": "UDP", "port": 53}, {"protocol": "TCP", "port": 53}]
+            }]
+          }
+        }
+    - name: quota
+      expression: >-
+        {
+          "apiVersion": "v1", "kind": "ResourceQuota",
+          "metadata": {"name": "default-quota", "namespace": variables.ns, "labels": variables.labels},
+          "spec": {"hard": {
+            "requests.cpu": "1", "requests.memory": "2Gi",
+            "limits.cpu": "4",   "limits.memory": "4Gi",
+            "pods": "20", "services": "10", "persistentvolumeclaims": "5"
+          }}
+        }
+    - name: limitRange
+      expression: >-
+        {
+          "apiVersion": "v1", "kind": "LimitRange",
+          "metadata": {"name": "default-limits", "namespace": variables.ns, "labels": variables.labels},
+          "spec": {"limits": [{
+            "type": "Container",
+            "defaultRequest": {"cpu": "50m",  "memory": "64Mi"},
+            "default":        {"cpu": "500m", "memory": "256Mi"},
+            "max":            {"cpu": "2",    "memory": "2Gi"}
+          }]}
+        }
+  generate:
+    - expression: "generator.Apply(variables.ns, [variables.defaultDeny, variables.allowDns, variables.quota, variables.limitRange])"

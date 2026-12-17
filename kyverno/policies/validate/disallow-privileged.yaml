@@ -8,7 +8,13 @@ metadata:
     policies.kyverno.io/category: Pod Security
     policies.kyverno.io/severity: high
 spec:
-  validationActions: [Audit, Warn]   # report + kubectl warning, don't block yet (Part 5 -> [Deny])
+  # Validate Pods only (no autogen for Deployments/StatefulSets): Pods are checked AFTER the
+  # Part 3 mutations filled in secure defaults, while Deployment templates in Git are not mutated.
+  # With autogen, Enforce would deny ArgoCD syncs of charts that rely on those defaults.
+  autogen:
+    podControllers:
+      controllers: []
+  validationActions: [Deny]           # Enforce (Part 5). Was [Audit, Warn] during the audit phase.
   evaluation:
     background:
       enabled: true                  # also scan resources that already exist
@@ -22,7 +28,7 @@ spec:
       matchExpressions:
         - key: kubernetes.io/metadata.name
           operator: NotIn
-          values: [kube-system, kube-public, kube-node-lease, kyverno, argocd, grade-demo]
+          values: [kube-system, kube-public, kube-node-lease, kyverno, argocd, grade-demo, policy-reporter]
   variables:
     - name: allContainers
       expression: "object.spec.containers + object.spec.?initContainers.orValue([]) + object.spec.?ephemeralContainers.orValue([])"

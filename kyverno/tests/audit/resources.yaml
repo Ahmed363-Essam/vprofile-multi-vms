@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: Pod
+metadata: {name: with-probes, namespace: dev}
+spec:
+  containers:
+    - name: app
+      image: ahmedessam404/vprofileapp:33
+      livenessProbe: {tcpSocket: {port: 8080}}
+      readinessProbe: {httpGet: {path: /, port: 8080}}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: no-probes, namespace: dev}
+spec:
+  containers:
+    - name: app
+      image: ahmedessam404/vprofileapp:33
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: one-shot, namespace: dev}
+spec:
+  restartPolicy: Never
+  containers:
+    - name: job
+      image: busybox:1.36

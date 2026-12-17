@@ -1,0 +1,16 @@
+# Non-compliant: hostNetwork + hostPID
+# expect: hostNetwork: true is not allowed
+apiVersion: v1
+kind: Pod
+metadata: {name: host-ns, namespace: vprofileapp}
+spec:
+  hostNetwork: true
+  hostPID: true
+  securityContext: {runAsNonRoot: true, runAsUser: 1001}
+  containers:
+    - name: app
+      image: ahmedessam404/vprofileapp:33
+      securityContext: {allowPrivilegeEscalation: false}
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits: {cpu: 500m, memory: 256Mi}

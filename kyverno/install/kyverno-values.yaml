@@ -43,3 +43,11 @@ reportsController:      # builds PolicyReports (used by Policy Reporter later)
   resources:
     requests: {cpu: 50m, memory: 64Mi}
     limits: {memory: 128Mi}
+
+# PolicyExceptions (Part 5): off by default in the chart.
+# Exceptions are only accepted from the kyverno namespace, so only platform admins
+# (who can write there) can exempt a workload - developers cannot exempt themselves.
+features:
+  policyExceptions:
+    enabled: true
+    namespace: kyverno
