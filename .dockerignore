@@ -1,5 +1,0 @@
-# Build context = repo root. Send only what docker/app/Dockerfile needs
-# (otherwise the whole repo - src, vagrant, PDFs, .git - is uploaded on every build).
-*
-!target/vprofile-v2.war
-!docker/app/setenv.sh

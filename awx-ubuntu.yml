@@ -1,0 +1,18 @@
+---
+apiVersion: awx.ansible.com/v1beta1
+kind: AWX
+metadata:
+  name: awx-ubuntu-demo
+  namespace: ansible-awx
+spec:
+  service_type: nodeport
+  # Low CPU requests so the pods can be scheduled on a 2-CPU minikube node.
+  web_resource_requirements: &small
+    requests:
+      cpu: 20m
+      memory: 128Mi
+  task_resource_requirements: *small
+  ee_resource_requirements: *small
+  redis_resource_requirements: *small
+  rsyslog_resource_requirements: *small
+  init_container_resource_requirements: *small
