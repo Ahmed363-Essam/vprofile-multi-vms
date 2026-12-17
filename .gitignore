@@ -1,2 +1,5 @@
 # Docker secrets: never commit
 secrets/
+
+# Vagrant local machine state (contains generated SSH private keys) - never commit
+.vagrant/
