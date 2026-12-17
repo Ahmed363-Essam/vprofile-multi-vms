@@ -1,0 +1,45 @@
+# Kyverno install values (chart kyverno/kyverno 3.10.0, app v1.20.0)
+
+config:
+  # Which namespaces the Kyverno webhooks ignore.
+  # kube-system + kyverno: protect cluster stability (project requirement).
+  # argocd: so a policy can never block ArgoCD itself.
+  webhooks:
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values: [kube-system, kyverno, argocd]
+  excludeKyvernoNamespace: true
+
+# CPU requests lowered from the chart default (100m) to 50m:
+# minikube has only 2 CPUs and with 100m the 3rd admission pod stayed
+# Pending ("Insufficient cpu"). A request is only a reservation; pods can
+# still use more CPU when it is free.
+
+# Admission controller = the webhook that checks/mutates every request.
+# 3 replicas = high availability (project requirement).
+# If one pod dies, requests are still checked.
+admissionController:
+  replicas: 3
+  container:
+    resources:
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {memory: 384Mi}
+
+# The other controllers do background work; 1 replica is enough on minikube.
+backgroundController:   # generate rules + mutate existing resources
+  replicas: 1
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 128Mi}
+cleanupController:      # cleanup policies
+  replicas: 1
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 128Mi}
+reportsController:      # builds PolicyReports (used by Policy Reporter later)
+  replicas: 1
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 128Mi}

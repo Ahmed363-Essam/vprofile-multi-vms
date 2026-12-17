@@ -1,0 +1,37 @@
+# Part 1 evidence - Kyverno install (2026-12-17)
+
+## helm list -n kyverno
+NAME   	NAMESPACE	REVISION	UPDATED                                	STATUS  	CHART         	APP VERSION
+kyverno	kyverno  	4       	2026-12-17 21:27:10.800653024 +0200 EET	deployed	kyverno-3.10.0	v1.20.0    
+
+## kubectl get pods -n kyverno
+NAME                                             READY   STATUS      RESTARTS   AGE
+kyverno-admission-controller-5785fcc586-6tg56    1/1     Running     0          29m
+kyverno-admission-controller-5785fcc586-bbtr8    1/1     Running     0          29m
+kyverno-admission-controller-5785fcc586-ns47q    1/1     Running     0          29m
+kyverno-background-controller-6fc954d779-6wbjw   1/1     Running     0          30m
+kyverno-cleanup-controller-7d69b79d54-mk44v      1/1     Running     0          30m
+kyverno-migrate-resources-gzzq2                  0/1     Completed   0          28m
+kyverno-reports-controller-797cd58894-r6h95      1/1     Running     0          30m
+
+## Kyverno webhook configurations
+NAME                                                                                                        WEBHOOKS   AGE
+validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-cel-exception-validating-webhook-cfg    1          48m
+validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-cleanup-validating-webhook-cfg          1          48m
+validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-exception-validating-webhook-cfg        1          48m
+validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-global-context-validating-webhook-cfg   1          48m
+validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-policy-validating-webhook-cfg           1          48m
+validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-resource-validating-webhook-cfg         1          48m
+validatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-ttl-validating-webhook-cfg              1          48m
+NAME                                                                                              WEBHOOKS   AGE
+mutatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-policy-mutating-webhook-cfg     1          48m
+mutatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-resource-mutating-webhook-cfg   0          48m
+mutatingwebhookconfiguration.admissionregistration.k8s.io/kyverno-verify-mutating-webhook-cfg     1          48m
+
+## Webhook namespace exclusion (configmap kyverno)
+{"namespaceSelector":{"matchExpressions":[{"key":"kubernetes.io/metadata.name","operator":"NotIn","values":["kube-system","kyverno","argocd"]},{"key":"kubernetes.io/metadata.name","operator":"NotIn","values":["kyverno"]}],"matchLabels":null}}
+
+## kyverno CLI
+Version: v1.20.0
+Time: 2026-11-11T12:42:56Z
+Git commit ID: f666af06e9bd310c7e730f1523c0430e90371a89

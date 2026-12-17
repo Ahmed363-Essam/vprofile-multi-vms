@@ -1,0 +1,20 @@
+# Smoke test for the Kyverno install (step 5). Not a real project policy.
+# Kyverno v1.20 only runs the new policies.kyverno.io types (CEL), not kyverno.io/v1 ClusterPolicy.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: test-disallow-latest-tag
+spec:
+  validationActions: [Audit]          # report only, don't block (Deny = Enforce)
+  evaluation:
+    background:
+      enabled: true                   # also scan pods that already exist
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  validations:
+    - expression: "object.spec.containers.all(c, !c.image.endsWith(':latest'))"
+      message: "Image tag ':latest' is not allowed. Use a fixed version, e.g. nginx:1.27."
