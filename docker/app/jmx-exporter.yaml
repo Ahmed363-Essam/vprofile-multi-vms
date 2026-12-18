@@ -1,0 +1,49 @@
+# Prometheus JMX exporter (java agent) config for Tomcat.
+# Loaded by setenv.sh:  -javaagent:/opt/jmx-exporter/jmx_prometheus_javaagent.jar=9404:/opt/jmx-exporter/config.yaml
+# Metrics: http://<pod-ip>:9404/metrics
+#
+# JVM metrics (jvm_memory_*, jvm_gc_*, jvm_threads_*, process_*) are always exported by the agent.
+# The rules below add Tomcat's own MBeans: requests, errors, connector threads, sessions.
+lowercaseOutputName: true
+lowercaseOutputLabelNames: true
+
+# read only the Tomcat MBeans we turn into metrics (keeps scrapes small and fast)
+includeObjectNames:
+  - "Catalina:type=GlobalRequestProcessor,*"
+  - "Catalina:type=ThreadPool,*"
+  - "Catalina:type=Manager,*"
+
+rules:
+  # requests, errors, bytes and processing time per connector (name="http-nio-8080")
+  - pattern: 'Catalina<type=GlobalRequestProcessor, name="(\w+)-(\w+)-(\d+)"><>(requestCount|errorCount|bytesReceived|bytesSent|processingTime):'
+    name: tomcat_$4_total
+    labels:
+      protocol: "$1-$2"
+      port: "$3"
+    help: Tomcat connector $4 (processingTime is in milliseconds)
+    type: COUNTER
+
+  # connector thread pool and open connections
+  - pattern: 'Catalina<type=ThreadPool, name="(\w+)-(\w+)-(\d+)"><>(currentThreadCount|currentThreadsBusy|maxThreads|connectionCount|maxConnections):'
+    name: tomcat_threadpool_$4
+    labels:
+      protocol: "$1-$2"
+      port: "$3"
+    help: Tomcat connector thread pool $4
+    type: GAUGE
+
+  # HTTP sessions per web app (context="/" is the vprofile WAR)
+  - pattern: 'Catalina<type=Manager, host=([^,]+), context=([^>]+)><>(activeSessions|maxActiveSessions):'
+    name: tomcat_session_$3
+    labels:
+      host: "$1"
+      context: "$2"
+    help: Tomcat sessions $3
+    type: GAUGE
+  - pattern: 'Catalina<type=Manager, host=([^,]+), context=([^>]+)><>(sessionCounter|expiredSessions|rejectedSessions):'
+    name: tomcat_session_$3_total
+    labels:
+      host: "$1"
+      context: "$2"
+    help: Tomcat sessions $3
+    type: COUNTER

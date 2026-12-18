@@ -3,3 +3,4 @@
 *
 !target/vprofile-v2.war
 !docker/app/setenv.sh
+!docker/app/jmx-exporter.yaml

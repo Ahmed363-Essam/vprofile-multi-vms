@@ -136,6 +136,8 @@ pipeline {
                         test "$(docker run --rm --entrypoint id $IMAGE -un)" = "tomcat"
                         # our WAR is deployed as the root app
                         docker run --rm --entrypoint ls $IMAGE -l /usr/local/tomcat/webapps/ROOT.war
+                        # Prometheus JMX exporter agent + config are in place and readable
+                        docker run --rm --entrypoint sh $IMAGE -c 'test -r /opt/jmx-exporter/jmx_prometheus_javaagent.jar && test -r /opt/jmx-exporter/config.yaml'
                         echo "image checks OK"
                         '''
                     }
