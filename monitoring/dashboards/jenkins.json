@@ -852,7 +852,7 @@
       "tableColumn": "__name__",
       "targets": [
         {
-          "expr": "jenkins_node_builds_count",
+          "expr": "jenkins_job_count_value",
           "format": "time_series",
           "instant": false,
           "intervalFactor": 1,
@@ -871,7 +871,8 @@
           "value": "null"
         }
       ],
-      "valueName": "current"
+      "valueName": "current",
+      "description": "Number of jobs in Jenkins (same as the Jenkins home page). The old query jenkins_node_builds_count counted builds, not jobs."
     },
     {
       "cacheTimeout": null,
@@ -946,7 +947,7 @@
         }
       ],
       "thresholds": "0,0",
-      "title": "Sucessful Jobs",
+      "title": "Successful builds",
       "type": "singlestat",
       "valueFontSize": "150%",
       "valueMaps": [
@@ -956,7 +957,8 @@
           "value": "0"
         }
       ],
-      "valueName": "current"
+      "valueName": "current",
+      "description": "Builds with this result since Jenkins last started (the counter resets when the Jenkins container restarts)."
     },
     {
       "cacheTimeout": null,
@@ -1033,7 +1035,7 @@
         }
       ],
       "thresholds": "0,0",
-      "title": "Aborted Jobs",
+      "title": "Aborted builds",
       "type": "singlestat",
       "valueFontSize": "150%",
       "valueMaps": [
@@ -1043,7 +1045,8 @@
           "value": "0"
         }
       ],
-      "valueName": "current"
+      "valueName": "current",
+      "description": "Builds with this result since Jenkins last started (the counter resets when the Jenkins container restarts)."
     },
     {
       "cacheTimeout": null,
@@ -1120,7 +1123,7 @@
         }
       ],
       "thresholds": "0,0",
-      "title": "Unstable Jobs",
+      "title": "Unstable builds",
       "type": "singlestat",
       "valueFontSize": "150%",
       "valueMaps": [
@@ -1130,7 +1133,8 @@
           "value": "0"
         }
       ],
-      "valueName": "current"
+      "valueName": "current",
+      "description": "Builds with this result since Jenkins last started (the counter resets when the Jenkins container restarts)."
     },
     {
       "cacheTimeout": null,
@@ -1205,7 +1209,7 @@
         }
       ],
       "thresholds": "0,1",
-      "title": "Failed Jobs",
+      "title": "Failed builds",
       "type": "singlestat",
       "valueFontSize": "150%",
       "valueMaps": [
@@ -1215,7 +1219,8 @@
           "value": "0"
         }
       ],
-      "valueName": "current"
+      "valueName": "current",
+      "description": "Builds with this result since Jenkins last started (the counter resets when the Jenkins container restarts)."
     },
     {
       "cacheTimeout": null,

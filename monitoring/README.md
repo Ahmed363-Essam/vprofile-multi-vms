@@ -242,6 +242,8 @@ Check it: the target `jenkins` is UP, and `jenkins_health_check_score` is 1.
 | Panel | Problem | Fix |
 |---|---|---|
 | Processing speed, Queued rate | `rate(...[1m])` with a 60s scrape interval: the window holds 1 sample, so the result is N/A. `rate()` is also per **second**, but the label said "jobs/min" | changed to `sum(increase(...[1h])) or vector(0)`, labelled "jobs/hour" |
+| Total Jobs | used `jenkins_node_builds_count`, which counts builds on the built-in node, not jobs | changed to `jenkins_job_count_value` (same number as the Jenkins home page) |
+| Sucessful / Failed / Aborted / Unstable Jobs | `jenkins_runs_*_total` count **builds** since Jenkins started, not jobs | renamed to "... builds", with a description saying they reset when the container restarts |
 
 ### Alerts
 
