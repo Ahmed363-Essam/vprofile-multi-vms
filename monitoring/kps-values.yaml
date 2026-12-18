@@ -1,0 +1,118 @@
+# kube-prometheus-stack 96.8.1 on minikube (2 vCPU, 10 GiB)
+# Prometheus + Grafana + Alertmanager + node-exporter + kube-state-metrics + Prometheus Operator
+#
+# Install (see monitoring/README.md):
+#   helm upgrade --install kps prometheus-community/kube-prometheus-stack \
+#     -n monitoring --version 96.8.1 -f monitoring/kps-values.yaml --wait --timeout 20m
+# Remove ALWAYS with helm (never only "kubectl delete ns monitoring": the CRDs and the
+# operator webhook would stay behind):
+#   helm uninstall kps -n monitoring
+
+# Short object names: "kps-prometheus", "kps-grafana", ... instead of very long ones
+fullnameOverride: kps
+
+# ---------------------------------------------------------------- minikube: control plane
+# On minikube etcd / scheduler / controller-manager / kube-proxy only listen on 127.0.0.1,
+# so Prometheus cannot reach them -> permanent "TargetDown" alerts. Don't scrape them.
+kubeEtcd:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+defaultRules:
+  rules:
+    etcd: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    kubeControllerManager: false
+    kubeProxy: false
+    windows: false
+
+# ---------------------------------------------------------------- Prometheus
+prometheus:
+  prometheusSpec:
+    # Pick up EVERY ServiceMonitor / PodMonitor / rule in the cluster, not only the ones
+    # with this release's label -> later steps (ArgoCD, RabbitMQ, MySQL, ...) just work.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    scrapeConfigSelectorNilUsesHelmValues: false
+
+    retention: 3d
+    retentionSize: 4GB              # stays below the 5Gi disk
+    scrapeInterval: 30s             # default; less CPU than 15s
+    resources:
+      requests: {cpu: 50m, memory: 400Mi}
+      limits: {memory: 1Gi}
+    storageSpec:                    # metrics survive pod restarts
+      volumeClaimTemplate:
+        spec:
+          storageClassName: standard     # minikube storage-provisioner
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 5Gi
+  service:
+    type: NodePort
+    nodePort: 30090                 # http://<minikube ip>:30090
+
+# ---------------------------------------------------------------- Grafana
+grafana:
+  # Admin login from a Secret you create yourself (password is never in Git):
+  #   kubectl create secret generic grafana-admin -n monitoring \
+  #     --from-literal=admin-user=admin --from-literal=admin-password='<strong password>'
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  service:
+    type: NodePort
+    nodePort: 30300                 # http://<minikube ip>:30300
+  persistence:                      # keep dashboards you create in the UI
+    enabled: true
+    storageClassName: standard
+    size: 1Gi
+  resources:
+    requests: {cpu: 25m, memory: 128Mi}
+    limits: {memory: 384Mi}
+  sidecar:                          # loads dashboards/datasources from ConfigMaps
+    resources:
+      requests: {cpu: 5m, memory: 48Mi}
+      limits: {memory: 128Mi}
+  defaultDashboardsTimezone: browser
+
+# ---------------------------------------------------------------- Alertmanager
+alertmanager:
+  alertmanagerSpec:
+    retention: 72h
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 128Mi}
+  service:
+    type: NodePort
+    nodePort: 30093                 # http://<minikube ip>:30093
+
+# ---------------------------------------------------------------- Operator + exporters
+prometheusOperator:
+  resources:
+    requests: {cpu: 20m, memory: 64Mi}
+    limits: {memory: 256Mi}
+  prometheusConfigReloader:
+    resources:
+      requests: {cpu: 5m, memory: 16Mi}
+      limits: {memory: 64Mi}
+
+kube-state-metrics:
+  resources:
+    requests: {cpu: 10m, memory: 48Mi}
+    limits: {memory: 192Mi}
+
+prometheus-node-exporter:
+  resources:
+    requests: {cpu: 10m, memory: 24Mi}
+    limits: {memory: 96Mi}

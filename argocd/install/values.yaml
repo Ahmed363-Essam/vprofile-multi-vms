@@ -28,3 +28,59 @@ configs:
 # Not needed on minikube: no SSO (dex), log in with the admin user.
 dex:
   enabled: false
+
+# ---------------------------------------------------------------- Prometheus metrics
+# Each component gets a metrics Service + a ServiceMonitor; kube-prometheus-stack
+# (monitoring/kps-values.yaml) picks up every ServiceMonitor in the cluster.
+# Grafana dashboard: monitoring/dashboards/argocd.json
+controller:                      # app sync/health status, reconcile time, k8s API calls
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+    rules:                       # alerts -> Alertmanager
+      enabled: true
+      spec:
+        - alert: ArgoAppOutOfSync
+          expr: argocd_app_info{sync_status="OutOfSync"} == 1
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "ArgoCD app {{ $labels.name }} is OutOfSync"
+            description: "Application {{ $labels.name }} has differed from Git for more than 15 minutes."
+        - alert: ArgoAppUnhealthy
+          expr: argocd_app_info{health_status!~"Healthy|Progressing"} == 1
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "ArgoCD app {{ $labels.name }} is {{ $labels.health_status }}"
+            description: "Application {{ $labels.name }} has been {{ $labels.health_status }} for more than 10 minutes."
+        - alert: ArgoAppSyncFailed
+          expr: increase(argocd_app_sync_total{phase=~"Error|Failed"}[10m]) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: "ArgoCD sync of {{ $labels.name }} failed"
+            description: "A sync of application {{ $labels.name }} ended with phase {{ $labels.phase }}."
+server:                          # UI/API requests, gRPC calls
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+repoServer:                      # git fetches, manifest generation (helm template) time
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+applicationSet:
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+notifications:
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true

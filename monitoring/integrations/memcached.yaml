@@ -1,0 +1,101 @@
+# Integration 4: Memcached (vpromc in namespace dev) -> Prometheus
+#
+# memcached-exporter runs as its own pod in "monitoring", asks Memcached for its "stats"
+# and serves /metrics on :9150. No login is needed. The Memcached chart is not changed.
+#
+#   kubectl apply -f monitoring/integrations/memcached.yaml
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: memcached-exporter
+  namespace: monitoring
+  labels: {app.kubernetes.io/name: memcached-exporter}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: memcached-exporter}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: memcached-exporter}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: memcached-exporter
+          image: quay.io/prometheus/memcached-exporter:v0.18.0-distroless
+          args:
+            - --memcached.address=mc01.dev.svc.cluster.local:11211   # the chart's Memcached Service
+          ports:
+            - {name: metrics, containerPort: 9150}
+          readinessProbe:
+            httpGet: {path: /, port: metrics}
+          livenessProbe:
+            httpGet: {path: /, port: metrics}
+            initialDelaySeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {memory: 64Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: memcached-exporter
+  namespace: monitoring
+  labels: {app.kubernetes.io/name: memcached-exporter}
+spec:
+  selector: {app.kubernetes.io/name: memcached-exporter}
+  ports:
+    - {name: metrics, port: 9150, targetPort: metrics}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: memcached-exporter
+  namespace: monitoring
+spec:
+  selector:
+    matchLabels: {app.kubernetes.io/name: memcached-exporter}
+  endpoints:
+    - port: metrics
+      interval: 30s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: memcached
+  namespace: monitoring
+spec:
+  groups:
+    - name: memcached
+      rules:
+        - alert: MemcachedDown
+          expr: memcached_up{job="memcached-exporter"} == 0 or absent(memcached_up{job="memcached-exporter"})
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Memcached is down"
+            description: "memcached-exporter cannot reach Memcached (mc01.dev) for 2 minutes. The app falls back to MySQL for every read."
+        - alert: MemcachedEvictions
+          expr: rate(memcached_items_evicted_total[10m]) > 1
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Memcached evicts {{ $value | humanize }} items/s"
+            description: "The cache (-m 64 MB) is full and drops items. Consider a bigger cache."
+        - alert: MemcachedConnectionsHigh
+          expr: memcached_current_connections / memcached_max_connections > 0.8
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Memcached uses {{ $value | humanizePercentage }} of its max connections"
+            description: "Above 80% of max connections for 5 minutes."

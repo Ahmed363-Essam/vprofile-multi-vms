@@ -1,0 +1,65 @@
+# Integration 5: Jenkins (Docker container on the laptop, NOT in Kubernetes) -> Prometheus
+#
+# Jenkins needs the "Prometheus metrics" plugin (id: prometheus): it serves /prometheus/.
+# Prometheus runs inside minikube; minikube's CoreDNS maps host.minikube.internal to the
+# laptop (192.168.49.1), where the jenkins container publishes port 8080.
+# Because the target is outside the cluster, a ScrapeConfig (static target) is used
+# instead of a ServiceMonitor.
+#
+#   kubectl apply -f monitoring/integrations/jenkins.yaml
+---
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: jenkins
+  namespace: monitoring
+spec:
+  jobName: jenkins
+  metricsPath: /prometheus/
+  scrapeInterval: 60s              # the plugin refreshes its job metrics every 120s by default
+  scrapeTimeout: 30s
+  staticConfigs:
+    - targets: ["host.minikube.internal:8080"]
+      labels:
+        instance: jenkins-laptop
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: jenkins
+  namespace: monitoring
+spec:
+  groups:
+    - name: jenkins
+      rules:
+        - alert: JenkinsDown
+          expr: up{job="jenkins"} == 0 or absent(up{job="jenkins"})
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Jenkins is down or not reachable"
+            description: "Prometheus cannot scrape http://host.minikube.internal:8080/prometheus/ for 5 minutes (container stopped, or plugin missing)."
+        - alert: JenkinsBuildFailed
+          expr: increase(jenkins_runs_failure_total[10m]) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: "A Jenkins build failed"
+            description: "{{ $value | humanize }} failed build(s) in the last 10 minutes. Check the pipeline console output."
+        - alert: JenkinsQueueStuck
+          expr: jenkins_queue_size_value > 3
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $value }} Jenkins builds are waiting in the queue"
+            description: "Builds have been waiting for more than 15 minutes: no free executor, or a node is offline."
+        - alert: JenkinsUnhealthy
+          expr: jenkins_health_check_score < 1
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Jenkins health checks are failing"
+            description: "Jenkins' own health checks (disk space, plugins, thread deadlock) report a problem. See Manage Jenkins."

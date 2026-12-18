@@ -1,0 +1,115 @@
+# Integration 6: vproapp (Tomcat + JVM in namespace dev) -> Prometheus
+#
+# The image (docker/app/Dockerfile) runs the Prometheus JMX exporter java agent, which serves
+# JVM + Tomcat metrics on port 9404 (rules: docker/app/jmx-exporter.yaml).
+# The chart's Service "vproapp-service" only exposes the app port, so instead of changing the
+# chart (helm-branch) we add a separate metrics Service. ArgoCD doesn't track it, so it never prunes it.
+#
+# Apply AFTER the new image (with the agent) is running, otherwise the targets are DOWN:
+#   kubectl apply -f monitoring/integrations/vproapp.yaml
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vproapp-metrics
+  namespace: dev
+  labels:
+    app.kubernetes.io/name: vproapp
+    app.kubernetes.io/component: metrics
+    app.kubernetes.io/part-of: monitoring
+spec:
+  type: ClusterIP
+  clusterIP: None                    # headless: Prometheus scrapes every pod directly anyway
+  selector:                          # same pods as the chart's vproapp-service
+    app.kubernetes.io/instance: vproapp
+    app.kubernetes.io/name: vproapp
+  ports:
+    - name: metrics
+      port: 9404
+      targetPort: 9404
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: vproapp
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [dev]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: vproapp
+      app.kubernetes.io/component: metrics
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: vproapp
+  namespace: monitoring
+spec:
+  groups:
+    - name: vproapp
+      rules:
+        - alert: VproappDown
+          expr: up{job="vproapp-metrics"} == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "vproapp pod {{ $labels.pod }} is down"
+            description: "Prometheus cannot scrape the JVM of {{ $labels.pod }} for 5 minutes (Tomcat is down or stuck)."
+        - alert: VproappNoPods
+          expr: absent(up{job="vproapp-metrics"} == 1)
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "No vproapp pod is up"
+            description: "No vproapp pod has served metrics for 5 minutes: the whole app is down."
+        - alert: VproappHeapHigh
+          expr: max by (pod) (jvm_memory_used_bytes{job="vproapp-metrics",area="heap"} / jvm_memory_max_bytes{job="vproapp-metrics",area="heap"}) > 0.9
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "vproapp {{ $labels.pod }} heap is {{ $value | humanizePercentage }} full"
+            description: "Heap above 90% for 10 minutes: expect long GC pauses and OutOfMemoryError."
+        - alert: VproappGCTimeHigh
+          expr: sum by (pod) (rate(jvm_gc_collection_seconds_sum{job="vproapp-metrics"}[5m])) > 0.1
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "vproapp {{ $labels.pod }} spends {{ $value | humanizePercentage }} of its time in GC"
+            description: "More than 10% of the time in garbage collection for 10 minutes: the heap is too small or there is a memory leak."
+        - alert: VproappHighErrorRate
+          expr: |
+            sum by (pod) (rate(tomcat_errorcount_total{job="vproapp-metrics"}[5m]))
+              / sum by (pod) (rate(tomcat_requestcount_total{job="vproapp-metrics"}[5m])) > 0.1
+            and sum by (pod) (rate(tomcat_requestcount_total{job="vproapp-metrics"}[5m])) > 0.1
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "vproapp {{ $labels.pod }}: {{ $value | humanizePercentage }} of requests fail"
+            description: "More than 10% of HTTP responses are 4xx/5xx for 10 minutes (only counted with more than 1 request per 10s)."
+        - alert: VproappThreadPoolBusy
+          expr: max by (pod) (tomcat_threadpool_currentthreadsbusy{job="vproapp-metrics"} / tomcat_threadpool_maxthreads{job="vproapp-metrics"}) > 0.8
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "vproapp {{ $labels.pod }} uses {{ $value | humanizePercentage }} of its Tomcat threads"
+            description: "When all 200 request threads are busy, new requests wait or time out."
+        - alert: VproappDeadlockedThreads
+          expr: max by (pod) (jvm_threads_deadlocked{job="vproapp-metrics"}) > 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "vproapp {{ $labels.pod }} has deadlocked threads"
+            description: "Deadlocked threads never finish. Take a thread dump, then restart the pod."

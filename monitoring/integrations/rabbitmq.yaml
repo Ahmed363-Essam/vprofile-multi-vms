@@ -1,0 +1,101 @@
+# Integration 2: RabbitMQ (rmq01 in namespace dev) -> Prometheus
+#
+# RabbitMQ 4.x ships the rabbitmq_prometheus plugin (enabled in the official image) on port 15692.
+# The chart's Service "rmq01" only exposes 5672/15672, so instead of changing the chart
+# (helm-branch) we add a separate metrics Service. ArgoCD doesn't track it, so it never prunes it.
+#
+#   kubectl apply -f monitoring/integrations/rabbitmq.yaml
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rmq01-metrics
+  namespace: dev
+  labels:
+    app.kubernetes.io/name: rabbitmq
+    app.kubernetes.io/component: metrics
+    app.kubernetes.io/part-of: monitoring
+spec:
+  type: ClusterIP
+  selector:                          # same pods as the chart's rmq01 Service
+    app.kubernetes.io/instance: rabbitmq
+    app.kubernetes.io/name: rabbitmq
+  ports:
+    - name: prometheus
+      port: 15692
+      targetPort: 15692
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: rabbitmq
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [dev]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: rabbitmq
+      app.kubernetes.io/component: metrics
+  endpoints:
+    - port: prometheus
+      path: /metrics                 # aggregated metrics (what the RabbitMQ-Overview dashboard uses)
+      interval: 30s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: rabbitmq
+  namespace: monitoring
+spec:
+  groups:
+    - name: rabbitmq
+      rules:
+        - alert: RabbitMQDown
+          expr: up{job="rmq01-metrics"} == 0 or absent(up{job="rmq01-metrics"})
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: "RabbitMQ is down"
+            description: "Prometheus cannot scrape RabbitMQ in namespace dev for 2 minutes. The app cannot send messages."
+        - alert: RabbitMQMemoryAlarm
+          expr: rabbitmq_alarms_memory_used_watermark == 1
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "RabbitMQ memory alarm: publishers are blocked"
+            description: "RabbitMQ reached its memory high watermark and blocks all publishing connections."
+        - alert: RabbitMQDiskAlarm
+          expr: rabbitmq_alarms_free_disk_space_watermark == 1
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "RabbitMQ disk alarm: publishers are blocked"
+            description: "RabbitMQ free disk space is below its limit and blocks all publishing connections."
+        - alert: RabbitMQTooManyReadyMessages
+          expr: sum(rabbitmq_queue_messages_ready) > 1000
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "RabbitMQ has {{ $value }} messages waiting"
+            description: "More than 1000 ready messages for 10 minutes: consumers are missing or too slow."
+        - alert: RabbitMQNoConsumers
+          expr: sum(rabbitmq_queues) > 0 and sum(rabbitmq_consumers) == 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "RabbitMQ has queues but no consumers"
+            description: "No consumer has been connected for 10 minutes: messages are not being processed."
+        - alert: RabbitMQFileDescriptorsHigh
+          expr: rabbitmq_process_open_fds / rabbitmq_process_max_fds > 0.8
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "RabbitMQ uses {{ $value | humanizePercentage }} of its file descriptors"
+            description: "When file descriptors run out, RabbitMQ refuses new connections."
