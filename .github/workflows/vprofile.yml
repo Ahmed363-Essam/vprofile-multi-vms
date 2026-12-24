@@ -1,0 +1,158 @@
+name: Vprofile CI Pipeline
+
+# CI only: build, test, code analysis, Docker image build + tests.
+# The image is NOT pushed anywhere and nothing is deployed (no Docker Hub, no SonarQube, no ArgoCD).
+
+on:
+  push:
+    branches: [gitops]
+  pull_request:
+    branches: [gitops]
+  workflow_dispatch: {}              # "Run workflow" button in the Actions tab
+
+# read-only token: the pipeline never writes to the repo
+permissions:
+  contents: read
+
+# a newer push to the same branch cancels the older, still-running pipeline
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Same versions as the Jenkins pipeline, so both build the same WAR
+  JAVA_VERSION: '21'                 # Jenkins image jenkins/jenkins:lts-jdk21 (Temurin 21); pom compiles for Java 17
+  JAVA_DISTRIBUTION: temurin
+  MAVEN_VERSION: 3.9.9               # Jenkins tool "maven-3.9.9"
+  MAVEN_SHA512: a555254d6b53d267965a3404ecb14e53c3827c09c3b94b5678835887ab404556bfaf78dcfe03ba76fa2508649dca8531c74bca4d5846513522404d48e8c4ac8b
+  CHECKSTYLE_PLUGIN_VERSION: 3.6.0   # same plugin version Jenkins resolved
+  MAVEN_ARGS: -B -ntp                # Maven 3.9 reads this: batch mode, no download progress spam
+
+  # Docker image (built locally on the runner only)
+  IMAGE_NAME: ahmedessam404/vprofileapp
+  IMAGE_TAG: gha-${{ github.run_number }}
+  WAR_FILE: target/vprofile-v2.war
+
+jobs:
+  build-test:
+    name: Build, test, analyse
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v6
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          cache: maven                 # caches ~/.m2/repository between runs
+
+      - name: Set up Maven ${{ env.MAVEN_VERSION }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz"
+          echo "${MAVEN_SHA512}  apache-maven-${MAVEN_VERSION}-bin.tar.gz" | sha512sum -c -
+          tar -xzf "apache-maven-${MAVEN_VERSION}-bin.tar.gz"
+          echo "$RUNNER_TEMP/apache-maven-${MAVEN_VERSION}/bin" >> "$GITHUB_PATH"
+
+      - name: Show tool versions
+        run: mvn -v
+
+      - name: Build with Maven
+        run: mvn clean install -DskipTests
+
+      - name: Unit tests
+        run: mvn test
+
+      # The project has no separate integration tests (no failsafe plugin), and the pom has no
+      # "skipUnitTests" property, so "-DskipUnitTests" was ignored and ran every unit test a 2nd time.
+      # This step runs the rest of the lifecycle (package + JaCoCo coverage report) without re-running them.
+      - name: Integration test (verify + coverage report)
+        run: mvn verify -DskipTests
+
+      - name: Code analysis with Checkstyle
+        run: mvn "org.apache.maven.plugins:maven-checkstyle-plugin:${CHECKSTYLE_PLUGIN_VERSION}:checkstyle"
+
+      - name: Checkstyle summary
+        if: always()
+        run: |
+          if [ -f target/checkstyle-result.xml ]; then
+            echo "### Checkstyle: $(grep -c '<error ' target/checkstyle-result.xml) warnings" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload WAR
+        uses: actions/upload-artifact@v7
+        with:
+          name: vprofile-war
+          path: ${{ env.WAR_FILE }}
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload test + analysis reports
+        if: always()                   # also keep the reports when a test fails
+        uses: actions/upload-artifact@v7
+        with:
+          name: reports
+          path: |
+            target/surefire-reports/
+            target/site/jacoco/
+            target/checkstyle-result.xml
+            target/checkstyle-checker.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # docker:
+  #   name: Docker image build + test (no push)
+  #   needs: build-test
+  #   runs-on: ubuntu-24.04
+  #   timeout-minutes: 20
+  #   steps:
+  #     - name: Checkout                 # Dockerfile, setenv.sh, jmx-exporter.yaml, .dockerignore
+  #       uses: actions/checkout@v7
+
+  #     - name: Download WAR
+  #       uses: actions/download-artifact@v8
+  #       with:
+  #         name: vprofile-war
+  #         path: target
+
+  #     # same command as the Jenkins "Docker Build" stage; context = repo root (see .dockerignore)
+  #     - name: Docker build
+  #       run: docker build -t "${IMAGE_NAME}:${IMAGE_TAG}" -f docker/app/Dockerfile .
+
+  #     # same checks as the Jenkins "Docker Image Test" stage
+  #     - name: Image checks
+  #       run: |
+  #         IMAGE="${IMAGE_NAME}:${IMAGE_TAG}"
+  #         # runs as the non-root tomcat user
+  #         test "$(docker run --rm --entrypoint id "$IMAGE" -un)" = "tomcat"
+  #         # our WAR is deployed as the root app
+  #         docker run --rm --entrypoint ls "$IMAGE" -l /usr/local/tomcat/webapps/ROOT.war
+  #         # Prometheus JMX exporter agent + config are in place and readable
+  #         docker run --rm --entrypoint sh "$IMAGE" -c 'test -r /opt/jmx-exporter/jmx_prometheus_javaagent.jar && test -r /opt/jmx-exporter/config.yaml'
+  #         echo "image checks OK"
+
+  #     # Start the container (no MySQL/RabbitMQ/Memcached here) and check that Tomcat deploys the WAR,
+  #     # answers on 8080, and serves JVM + Tomcat metrics on 9404.
+  #     - name: Smoke test
+  #       run: |
+  #         docker run -d --name vproapp --memory 768m -p 8080:8080 -p 9404:9404 "${IMAGE_NAME}:${IMAGE_TAG}"
+  #         for _ in $(seq 1 30); do
+  #           docker logs vproapp 2>&1 | grep -q 'Deployment of web application archive .*ROOT.war.* has finished' && break
+  #           sleep 3
+  #         done
+  #         docker logs vproapp 2>&1 | grep 'ROOT.war'
+  #         code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/)
+  #         echo "Tomcat HTTP status: $code"
+  #         test "$code" != "000"
+  #         curl -fs http://localhost:9404/metrics | grep -E '^(jvm_memory_used_bytes|tomcat_requestcount_total)'
+
+  #     - name: Container logs
+  #       if: always()
+  #       run: docker logs vproapp 2>&1 | tail -100 || true
+
+  #     - name: Image summary
+  #       run: |
+  #         docker image ls "${IMAGE_NAME}:${IMAGE_TAG}" --format 'Built {{.Repository}}:{{.Tag}} ({{.Size}}), not pushed' >> "$GITHUB_STEP_SUMMARY"
