@@ -1,7 +1,10 @@
 name: Vprofile CI Pipeline
 
-# CI only: build, test, code analysis, Docker image build + tests.
-# The image is NOT pushed anywhere and nothing is deployed (no Docker Hub, no SonarQube, no ArgoCD).
+# CI: build, test, code analysis, Docker image build + tests, then push the image to Docker Hub.
+# Nothing is deployed (no SonarQube, no ArgoCD).
+#
+# Needs 1 repository secret (GitHub repo -> Settings -> Secrets and variables -> Actions):
+#   DOCKERHUB_TOKEN = a Docker Hub access token with "Read & Write" permission
 
 on:
   push:
@@ -28,7 +31,8 @@ env:
   CHECKSTYLE_PLUGIN_VERSION: 3.6.0   # same plugin version Jenkins resolved
   MAVEN_ARGS: -B -ntp                # Maven 3.9 reads this: batch mode, no download progress spam
 
-  # Docker image (built locally on the runner only)
+  # Docker image
+  DOCKERHUB_USERNAME: ahmedessam404  # not secret (it's in the image name); the token is a secret
   IMAGE_NAME: ahmedessam404/vprofileapp
   IMAGE_TAG: gha-${{ github.run_number }}
   WAR_FILE: target/vprofile-v2.war
@@ -104,7 +108,7 @@ jobs:
           retention-days: 7
 
   docker:
-    name: Docker image build + test (no push)
+    name: Docker image build, test, push
     needs: build-test
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -153,6 +157,26 @@ jobs:
         if: always()
         run: docker logs vproapp 2>&1 | tail -100 || true
 
-      - name: Image summary
+      # Only a push to gitops (or a manual run) publishes the image, never a pull request.
+      # Tags: gha-<run number> (the "gha-" prefix never collides with Jenkins' numeric tags)
+      # and sha-<commit> (shows exactly which commit is inside the image). No "latest".
+      - name: Push to Docker Hub
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
-          docker image ls "${IMAGE_NAME}:${IMAGE_TAG}" --format 'Built {{.Repository}}:{{.Tag}} ({{.Size}}), not pushed' >> "$GITHUB_STEP_SUMMARY"
+          test -n "$DOCKERHUB_TOKEN" || { echo "::error::secret DOCKERHUB_TOKEN is not set"; exit 1; }
+          echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+          SHA_TAG="sha-${GITHUB_SHA::7}"
+          docker tag "${IMAGE_NAME}:${IMAGE_TAG}" "${IMAGE_NAME}:${SHA_TAG}"
+          docker push "${IMAGE_NAME}:${IMAGE_TAG}"
+          docker push "${IMAGE_NAME}:${SHA_TAG}"
+          {
+            echo "### Pushed to Docker Hub"
+            echo "- \`${IMAGE_NAME}:${IMAGE_TAG}\`"
+            echo "- \`${IMAGE_NAME}:${SHA_TAG}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Docker logout
+        if: always()
+        run: docker logout || true
