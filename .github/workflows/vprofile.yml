@@ -103,56 +103,56 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # docker:
-  #   name: Docker image build + test (no push)
-  #   needs: build-test
-  #   runs-on: ubuntu-24.04
-  #   timeout-minutes: 20
-  #   steps:
-  #     - name: Checkout                 # Dockerfile, setenv.sh, jmx-exporter.yaml, .dockerignore
-  #       uses: actions/checkout@v7
+  docker:
+    name: Docker image build + test (no push)
+    needs: build-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout                 # Dockerfile, setenv.sh, jmx-exporter.yaml, .dockerignore
+        uses: actions/checkout@v7
 
-  #     - name: Download WAR
-  #       uses: actions/download-artifact@v8
-  #       with:
-  #         name: vprofile-war
-  #         path: target
+      - name: Download WAR
+        uses: actions/download-artifact@v8
+        with:
+          name: vprofile-war
+          path: target
 
-  #     # same command as the Jenkins "Docker Build" stage; context = repo root (see .dockerignore)
-  #     - name: Docker build
-  #       run: docker build -t "${IMAGE_NAME}:${IMAGE_TAG}" -f docker/app/Dockerfile .
+      # same command as the Jenkins "Docker Build" stage; context = repo root (see .dockerignore)
+      - name: Docker build
+        run: docker build -t "${IMAGE_NAME}:${IMAGE_TAG}" -f docker/app/Dockerfile .
 
-  #     # same checks as the Jenkins "Docker Image Test" stage
-  #     - name: Image checks
-  #       run: |
-  #         IMAGE="${IMAGE_NAME}:${IMAGE_TAG}"
-  #         # runs as the non-root tomcat user
-  #         test "$(docker run --rm --entrypoint id "$IMAGE" -un)" = "tomcat"
-  #         # our WAR is deployed as the root app
-  #         docker run --rm --entrypoint ls "$IMAGE" -l /usr/local/tomcat/webapps/ROOT.war
-  #         # Prometheus JMX exporter agent + config are in place and readable
-  #         docker run --rm --entrypoint sh "$IMAGE" -c 'test -r /opt/jmx-exporter/jmx_prometheus_javaagent.jar && test -r /opt/jmx-exporter/config.yaml'
-  #         echo "image checks OK"
+      # same checks as the Jenkins "Docker Image Test" stage
+      - name: Image checks
+        run: |
+          IMAGE="${IMAGE_NAME}:${IMAGE_TAG}"
+          # runs as the non-root tomcat user
+          test "$(docker run --rm --entrypoint id "$IMAGE" -un)" = "tomcat"
+          # our WAR is deployed as the root app
+          docker run --rm --entrypoint ls "$IMAGE" -l /usr/local/tomcat/webapps/ROOT.war
+          # Prometheus JMX exporter agent + config are in place and readable
+          docker run --rm --entrypoint sh "$IMAGE" -c 'test -r /opt/jmx-exporter/jmx_prometheus_javaagent.jar && test -r /opt/jmx-exporter/config.yaml'
+          echo "image checks OK"
 
-  #     # Start the container (no MySQL/RabbitMQ/Memcached here) and check that Tomcat deploys the WAR,
-  #     # answers on 8080, and serves JVM + Tomcat metrics on 9404.
-  #     - name: Smoke test
-  #       run: |
-  #         docker run -d --name vproapp --memory 768m -p 8080:8080 -p 9404:9404 "${IMAGE_NAME}:${IMAGE_TAG}"
-  #         for _ in $(seq 1 30); do
-  #           docker logs vproapp 2>&1 | grep -q 'Deployment of web application archive .*ROOT.war.* has finished' && break
-  #           sleep 3
-  #         done
-  #         docker logs vproapp 2>&1 | grep 'ROOT.war'
-  #         code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/)
-  #         echo "Tomcat HTTP status: $code"
-  #         test "$code" != "000"
-  #         curl -fs http://localhost:9404/metrics | grep -E '^(jvm_memory_used_bytes|tomcat_requestcount_total)'
+      # Start the container (no MySQL/RabbitMQ/Memcached here) and check that Tomcat deploys the WAR,
+      # answers on 8080, and serves JVM + Tomcat metrics on 9404.
+      - name: Smoke test
+        run: |
+          docker run -d --name vproapp --memory 768m -p 8080:8080 -p 9404:9404 "${IMAGE_NAME}:${IMAGE_TAG}"
+          for _ in $(seq 1 30); do
+            docker logs vproapp 2>&1 | grep -q 'Deployment of web application archive .*ROOT.war.* has finished' && break
+            sleep 3
+          done
+          docker logs vproapp 2>&1 | grep 'ROOT.war'
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/)
+          echo "Tomcat HTTP status: $code"
+          test "$code" != "000"
+          curl -fs http://localhost:9404/metrics | grep -E '^(jvm_memory_used_bytes|tomcat_requestcount_total)'
 
-  #     - name: Container logs
-  #       if: always()
-  #       run: docker logs vproapp 2>&1 | tail -100 || true
+      - name: Container logs
+        if: always()
+        run: docker logs vproapp 2>&1 | tail -100 || true
 
-  #     - name: Image summary
-  #       run: |
-  #         docker image ls "${IMAGE_NAME}:${IMAGE_TAG}" --format 'Built {{.Repository}}:{{.Tag}} ({{.Size}}), not pushed' >> "$GITHUB_STEP_SUMMARY"
+      - name: Image summary
+        run: |
+          docker image ls "${IMAGE_NAME}:${IMAGE_TAG}" --format 'Built {{.Repository}}:{{.Tag}} ({{.Size}}), not pushed' >> "$GITHUB_STEP_SUMMARY"
