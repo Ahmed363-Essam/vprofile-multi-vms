@@ -1,7 +1,10 @@
 name: Vprofile CI Pipeline
 
-# CI: build, test, code analysis, Docker image build + tests, then push the image to Docker Hub.
-# Nothing is deployed (no SonarQube, no ArgoCD).
+# CI/CD (GitOps):
+#   build + test + checkstyle -> Docker image build + tests -> push to Docker Hub
+#   -> write the new image tag into helm-branch (envs/dev/vproapp-values.yaml)
+#   -> ArgoCD (vproapp-dev, auto-sync) sees the commit and rolls out the new pods.
+# GitHub never talks to the cluster: ArgoCD pulls from Git (no kubeconfig in GitHub).
 #
 # Needs 1 repository secret (GitHub repo -> Settings -> Secrets and variables -> Actions):
 #   DOCKERHUB_TOKEN = a Docker Hub access token with "Read & Write" permission
@@ -13,7 +16,7 @@ on:
     branches: [gitops]
   workflow_dispatch: {}              # "Run workflow" button in the Actions tab
 
-# read-only token: the pipeline never writes to the repo
+# read-only token by default; only the gitops job gets write access (to commit the image tag)
 permissions:
   contents: read
 
@@ -36,6 +39,10 @@ env:
   IMAGE_NAME: ahmedessam404/vprofileapp
   IMAGE_TAG: gha-${{ github.run_number }}
   WAR_FILE: target/vprofile-v2.war
+
+  # GitOps: where ArgoCD reads the vproapp image tag (same file the Jenkins pipeline updates)
+  GITOPS_BRANCH: helm-branch
+  GITOPS_VALUES_FILE: envs/dev/vproapp-values.yaml
 
 jobs:
   build-test:
@@ -180,3 +187,56 @@ jobs:
       - name: Docker logout
         if: always()
         run: docker logout || true
+
+  gitops:
+    name: Update GitOps (ArgoCD dev)
+    needs: docker                      # only after the image is pushed to Docker Hub
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write                  # push the tag commit to helm-branch with GITHUB_TOKEN
+    environment:
+      name: dev                        # shows the deployment history under the repo's "Environments"
+    concurrency:
+      group: gitops-dev                # never two tag updates at the same time
+      cancel-in-progress: false
+    steps:
+      - name: Checkout ${{ env.GITOPS_BRANCH }}
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.GITOPS_BRANCH }}
+
+      - name: Set image tag ${{ env.IMAGE_TAG }}
+        run: |
+          sed -i -E \
+            -e "s|^(  repository:).*|\\1 ${IMAGE_NAME}|" \
+            -e "s|^(  tag:).*|\\1 \"${IMAGE_TAG}\"|" \
+            "$GITOPS_VALUES_FILE"
+          grep -nE '^  (repository|tag):' "$GITOPS_VALUES_FILE"
+          # fail if the file doesn't have exactly this image now (e.g. someone changed its layout)
+          grep -qx "  repository: ${IMAGE_NAME}" "$GITOPS_VALUES_FILE"
+          grep -qx "  tag: \"${IMAGE_TAG}\"" "$GITOPS_VALUES_FILE"
+          git diff -- "$GITOPS_VALUES_FILE"
+
+      - name: Commit and push
+        run: |
+          if git diff --quiet -- "$GITOPS_VALUES_FILE"; then
+            echo "tag is already ${IMAGE_TAG}, nothing to commit"; exit 0
+          fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$GITOPS_VALUES_FILE"
+          git commit -m "dev: vproapp image tag ${IMAGE_TAG} [skip ci]" \
+                     -m "Built by GitHub Actions run ${GITHUB_RUN_NUMBER} from ${GITHUB_REF_NAME}@${GITHUB_SHA::7}"
+          # Jenkins also commits to this branch: if it pushed first, rebase on top and retry
+          for attempt in 1 2 3; do
+            git push origin "HEAD:${GITOPS_BRANCH}" && break
+            [ "$attempt" = 3 ] && exit 1
+            echo "push rejected, rebasing (attempt $attempt)"
+            git pull --rebase origin "$GITOPS_BRANCH"
+          done
+          {
+            echo "### GitOps: \`${GITOPS_VALUES_FILE}\` on \`${GITOPS_BRANCH}\`"
+            echo "image: \`${IMAGE_NAME}:${IMAGE_TAG}\`. ArgoCD app \`vproapp-dev\` syncs it within ~3 minutes."
+          } >> "$GITHUB_STEP_SUMMARY"
