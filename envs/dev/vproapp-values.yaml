@@ -4,7 +4,7 @@ replicaCount: 2
 
 image:
   repository: ahmedessam404/vprofileapp
-  tag: "gha-5"
+  tag: "gha-6"
 
 service:
   # NodePort, not LoadBalancer: minikube never gives a LoadBalancer an external IP,
